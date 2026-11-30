@@ -125,7 +125,7 @@ If `base-path` is omitted, or the directory does not exist, the action reports h
 
 | Name          | Description                                                                                       |
 | ------------- | ------------------------------------------------------------------------------------------------- |
-| `has-changed` | `"true"` when the head total differs from the base total. Always `"false"` when there is no base. |
+| `has-changed` | `"true"` when any reported file was added, removed, or changed in content, after `ignore-patterns`. Always `"false"` when there is no base. |
 | `total-size`  | Head total in bytes.                                                                              |
 | `report-url`  | Link to the visual diff (published page or workflow run). Empty when `visual-diff` is `none`.     |
 
@@ -145,7 +145,7 @@ The pull request comment is shortened to fit GitHub's 65,536-character limit; wh
 
 ### `visual-diff: summary` (default)
 
-- Writes the three parts as collapsible sections in the [job summary](https://docs.github.com/en/actions/writing-workflows/choosing-what-your-workflow-does/workflow-commands-for-github-actions#adding-a-job-summary). The comment links to the workflow run.
+- Writes the three parts as collapsible sections in the [job summary](https://docs.github.com/en/actions/writing-workflows/choosing-what-your-workflow-does/workflow-commands-for-github-actions#adding-a-job-summary). The comment links to the workflow run, unless no files changed.
 - No extra permissions or setup.
 - Limits: the summary has no tabs and can't show images (only a list of changed images), and GitHub caps it at 1 MiB, so long diffs are cut off with a note. It is kept for as long as the run's logs.
 
@@ -214,8 +214,9 @@ ignore-patterns: |
 Each match is replaced with `[ignored]` on both sides before a text file is compared. A file that differs only in matches is left out of the changed files, and the line diff of a file with other changes shows `[ignored]` in place of each match.
 
 - It applies to text files up to `max-diff-size`. Larger and binary files compare byte for byte.
+- Minified copies and source maps (`.min.*`, `.map`) are compared the same way, though they get no line diff of their own.
+- Compressed copies (`.gz`, `.br`, `.zst`) count as changed only when the file they compress did, so recompression alone is not a change. One without an uncompressed copy compares byte for byte.
 - Sizes in the table still count the real bytes, so a match that changes length can still show a size change.
-- It needs `visual-diff` set to `summary` or `branch`, which is what lists the changed files.
 
 ### How sizes are counted
 

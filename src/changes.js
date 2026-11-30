@@ -127,6 +127,55 @@ export function isBinaryFile(path) {
 	}
 }
 
+const COMPRESSED = /\.(gz|br|zst)$/i;
+
+/**
+ * Whether a file is a compressed copy (`.gz`, `.br`, `.zst`).
+ * @param {string} file
+ * @returns {boolean}
+ */
+export const isCompressed = (file) => COMPRESSED.test(file);
+
+/**
+ * The file a compressed copy compresses.
+ * @param {string} file
+ * @returns {string}
+ * @example stripCompression("index.min.css.gz") // "index.min.css"
+ */
+export const stripCompression = (file) => file.replace(COMPRESSED, "");
+
+/**
+ * Whether a file differs between trees after `ignore-patterns`, for files that
+ * get no row of their own. An unreadable side counts as a difference.
+ * @param {object} options
+ * @param {string} options.headRoot
+ * @param {string} [options.baseRoot]
+ * @param {string} options.file
+ * @param {number} [options.headByteSize]
+ * @param {number} [options.baseByteSize]
+ * @param {RegExp[]} [options.ignorePatterns]
+ * @param {number} [options.maxDiffSize] Larger files are compared byte for byte.
+ * @returns {boolean}
+ */
+export function contentDiffers({ headRoot, baseRoot, file, headByteSize, baseByteSize, ignorePatterns = [], maxDiffSize = DEFAULT_MAX_DIFF_SIZE }) {
+	if (headByteSize == null || baseByteSize == null || !baseRoot) return headByteSize !== baseByteSize;
+	const headPath = join(headRoot, file);
+	const basePath = join(baseRoot, file);
+	try {
+		if (ignorePatterns.length === 0 || Math.max(headByteSize, baseByteSize) > maxDiffSize) return headByteSize !== baseByteSize || !sameContent(headPath, basePath);
+		const headContent = readFileSync(headPath);
+		const baseContent = readFileSync(basePath);
+		if (headByteSize === baseByteSize && headContent.equals(baseContent)) return false;
+		if (isBinary(headContent) || isBinary(baseContent)) return true;
+		return ignoreMatches(headContent.toString("utf8"), ignorePatterns) !== ignoreMatches(baseContent.toString("utf8"), ignorePatterns);
+	} catch {
+		return true;
+	}
+}
+
+/** Shared by every `sameContent` call; safe because the reads are synchronous. */
+const compareBuffers = [Buffer.allocUnsafe(COMPARE_CHUNK), Buffer.allocUnsafe(COMPARE_CHUNK)];
+
 /**
  * Whether two files have identical bytes, reading in chunks and stopping at the
  * first difference. Callers should compare sizes first.
@@ -139,8 +188,8 @@ export function sameContent(a, b) {
 	let fb;
 	try {
 		fb = openSync(b, "r");
-		const bufA = Buffer.alloc(COMPARE_CHUNK);
-		const bufB = Buffer.alloc(COMPARE_CHUNK);
+		const bufA = compareBuffers[0];
+		const bufB = compareBuffers[1];
 		for (let position = 0; ; position += COMPARE_CHUNK) {
 			const readA = readSync(fa, bufA, 0, COMPARE_CHUNK, position);
 			const readB = readSync(fb, bufB, 0, COMPARE_CHUNK, position);
@@ -269,10 +318,11 @@ export async function gitDiff({ basePath, headPath, git = "git", timeout = DIFF_
  * @param {string} [options.git] Executable used for diffs.
  * @param {number} [options.diffTimeout] Per-file diff time limit in ms.
  * @param {number} [options.diffTimeBudget] Total diff time limit in ms.
+ * @param {boolean} [options.diffs] Whether to diff text files; `false` only compares them.
  * @param {{ warning?: Function }} [options.core]
- * @returns {Promise<{ text: TextChange[], images: ImageChange[], stats: Stats }>}
+ * @returns {Promise<{ text: TextChange[], images: ImageChange[], stats: Stats, changed: Set<string> }>}
  */
-export async function collectChanges({ headMap, baseMap = new Map(), headRoot, baseRoot, renames = new Map(), ignorePatterns = [], extensions = [], maxDiffSize = DEFAULT_MAX_DIFF_SIZE, maxDiffLines = DEFAULT_MAX_DIFF_LINES, git = "git", diffTimeout = DIFF_TIMEOUT, diffTimeBudget = DIFF_TIME_BUDGET, core }) {
+export async function collectChanges({ headMap, baseMap = new Map(), headRoot, baseRoot, renames = new Map(), ignorePatterns = [], extensions = [], maxDiffSize = DEFAULT_MAX_DIFF_SIZE, maxDiffLines = DEFAULT_MAX_DIFF_LINES, git = "git", diffTimeout = DIFF_TIMEOUT, diffTimeBudget = DIFF_TIME_BUDGET, diffs = true, core }) {
 	const allowed = normalizeExtensions(extensions);
 	const head = filterByExtensions(headMap, allowed);
 	const base = filterByExtensions(baseMap, allowed);
@@ -280,11 +330,19 @@ export async function collectChanges({ headMap, baseMap = new Map(), headRoot, b
 	const text = [];
 	const images = [];
 	const stats = { added: 0, removed: 0, modified: 0, additions: 0, deletions: 0 };
+	/** Paths that differ after `ignore-patterns`, as the report names them. */
+	const changed = new Set();
 	/** Text changes that still need a diff, with their paths. */
 	const pending = [];
 	const unreadable = [];
 
-	const files = [...new Set([...head.keys(), ...base.keys()])].filter(isReportedFile).sort();
+	const all = [...new Set([...head.keys(), ...base.keys()])].sort();
+	/** Whether a compressed copy's uncompressed file is in either tree. */
+	const hasSource = (file) => isCompressed(file) && (head.has(stripCompression(file)) || base.has(stripCompression(file)));
+	const files = all.filter((file) => isReportedFile(file) && !hasSource(file));
+	// Derived files (minified copies, source maps, compressed copies) decide `changed` only.
+	const reported = new Set(files);
+	const derived = all.filter((file) => !reported.has(file));
 
 	files.forEach((file) => {
 		const headByteSize = head.get(file);
@@ -297,9 +355,28 @@ export async function collectChanges({ headMap, baseMap = new Map(), headRoot, b
 		const basePath = baseByteSize != null && baseRoot ? join(baseRoot, from ?? file) : undefined;
 		/** First failure for this file, if any. */
 		let failure;
+		/** Both sides with `ignore-patterns` matches blanked, when they still differ. */
+		let ignored;
+		/** Whether either side is binary, once known. */
+		let binary;
 
-		// Only same-size files need their bytes compared; different sizes already differ.
-		if (status === "modified" && headByteSize === baseByteSize) {
+		const textFile = !isImage(file) || baseExtension(file) === "svg";
+		if (status === "modified" && ignorePatterns.length > 0 && textFile && Math.max(headByteSize, baseByteSize) <= maxDiffSize) {
+			// Read each side once: the bytes answer the equality, binary, and ignore checks.
+			try {
+				const headContent = readFileSync(headPath);
+				const baseContent = readFileSync(basePath);
+				if (headByteSize === baseByteSize && headContent.equals(baseContent)) return;
+				binary = isBinary(headContent) || isBinary(baseContent);
+				if (!binary) {
+					ignored = { head: ignoreMatches(headContent.toString("utf8"), ignorePatterns), base: ignoreMatches(baseContent.toString("utf8"), ignorePatterns) };
+					if (ignored.head === ignored.base) return;
+				}
+			} catch (error) {
+				failure = error;
+			}
+		} else if (status === "modified" && headByteSize === baseByteSize) {
+			// Only same-size files need their bytes compared; different sizes already differ.
 			try {
 				if (sameContent(headPath, basePath)) return;
 			} catch (error) {
@@ -307,23 +384,9 @@ export async function collectChanges({ headMap, baseMap = new Map(), headRoot, b
 			}
 		}
 
-		/** Both sides with `ignore-patterns` matches blanked, when they still differ. */
-		let ignored;
-		const textFile = !isImage(file) || baseExtension(file) === "svg";
-		if (status === "modified" && !failure && ignorePatterns.length > 0 && textFile && Math.max(headByteSize, baseByteSize) <= maxDiffSize) {
-			try {
-				const headContent = readFileSync(headPath);
-				const baseContent = readFileSync(basePath);
-				if (!isBinary(headContent) && !isBinary(baseContent)) {
-					ignored = { head: ignoreMatches(headContent.toString("utf8"), ignorePatterns), base: ignoreMatches(baseContent.toString("utf8"), ignorePatterns) };
-					if (ignored.head === ignored.base) return;
-				}
-			} catch (error) {
-				failure = error;
-			}
-		}
-
 		stats[status]++;
+		changed.add(file);
+		if (!diffs) return;
 
 		if (isImage(file)) {
 			images.push({ file, status, headByteSize, baseByteSize, headPath, basePath, ...(from ? { from } : {}) });
@@ -336,7 +399,8 @@ export async function collectChanges({ headMap, baseMap = new Map(), headRoot, b
 
 		if (!failure) {
 			try {
-				if ((headPath && isBinaryFile(headPath)) || (basePath && isBinaryFile(basePath))) {
+				binary ??= Boolean((headPath && isBinaryFile(headPath)) || (basePath && isBinaryFile(basePath)));
+				if (binary) {
 					change.skipped = "binary file";
 					return;
 				}
@@ -357,12 +421,22 @@ export async function collectChanges({ headMap, baseMap = new Map(), headRoot, b
 		pending.push({ change, headPath, basePath, ignored });
 	});
 
+	derived
+		.filter((file) => !hasSource(file))
+		.forEach((file) => {
+			if (contentDiffers({ headRoot, baseRoot, file, headByteSize: head.get(file), baseByteSize: base.get(file), ignorePatterns, maxDiffSize })) changed.add(file);
+		});
+	// Compressed copies follow their source, so recompression alone is not a change.
+	derived.filter(hasSource).forEach((file) => {
+		if (changed.has(stripCompression(file))) changed.add(file);
+	});
+
 	if (unreadable.length > 0) core?.warning?.(`Could not read ${unreadable.length} file${unreadable.length === 1 ? "" : "s"}; listed without a diff: ${unreadable.slice(0, 5).join(", ")}${unreadable.length > 5 ? ", …" : ""}`);
 
 	if (pending.length > 0 && !(await hasGit(git))) {
 		core?.warning?.("`git` was not found on the PATH, so line diffs are skipped. Install git (it is preinstalled on GitHub-hosted runners) to see them.");
 		pending.forEach(({ change }) => (change.skipped = "git is not available on PATH"));
-		return { text, images, stats };
+		return { text, images, stats, changed };
 	}
 
 	// Diff in ordered batches so the line budget is applied in file order and memory stays bounded.
@@ -411,5 +485,5 @@ export async function collectChanges({ headMap, baseMap = new Map(), headRoot, b
 		if (scratch) rmSync(scratch, { recursive: true, force: true });
 	}
 
-	return { text, images, stats };
+	return { text, images, stats, changed };
 }

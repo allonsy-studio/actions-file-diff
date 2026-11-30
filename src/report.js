@@ -350,6 +350,7 @@ export function buildFileRow({ readableFilename, files, hasBase, isMainFile = fa
  * @param {Map<string, Package>} packages
  * @param {object} options
  * @param {boolean} options.hasBase
+ * @param {Set<string>} [options.changed] Paths that differ by content; without it, files differ by size.
  * @param {string} [options.rootPath]
  * @param {string} [options.buildDir]
  * @param {string} [options.mainFile]
@@ -357,12 +358,12 @@ export function buildFileRow({ readableFilename, files, hasBase, isMainFile = fa
  * @param {{ warning?: Function }} [options.core]
  * @returns {Section[]}
  */
-export function buildSections(packages, { hasBase, rootPath = ".", buildDir = DEFAULT_BUILD_DIR, mainFile = DEFAULT_MAIN_FILE, readPackageJson = true, core } = {}) {
+export function buildSections(packages, { hasBase, changed, rootPath = ".", buildDir = DEFAULT_BUILD_DIR, mainFile = DEFAULT_MAIN_FILE, readPackageJson = true, core } = {}) {
 	const sections = [];
 
 	packages.forEach(({ name, packageDir, files }) => {
 		if (files.size === 0) return;
-		const hasChange = [...files.values()].some(({ headByteSize, baseByteSize }) => headByteSize !== baseByteSize);
+		const hasChange = [...files.values()].some(({ path, headByteSize, baseByteSize }) => (changed ? changed.has(path) : headByteSize !== baseByteSize));
 		if (hasBase && !hasChange) return;
 
 		sections.push({
@@ -406,12 +407,13 @@ export function fitRows(rows, budget) {
 
 /**
  * Builds the full report: summary lines, detail markdown lines, totals and
- * the has-changed flag. Totals use the same formula as the `total-size` and
- * `has-changed` outputs so the two can never disagree.
+ * the has-changed flag, which also feed the `total-size` and `has-changed`
+ * outputs so the two can never disagree.
  * @param {object} options
  * @param {Map<string, number>} options.headMap Relative path → size on head.
  * @param {Map<string, number>} [options.baseMap] Relative path → size on base.
  * @param {boolean} [options.hasBase] Defaults to whether baseMap has entries.
+ * @param {Set<string>} [options.changed] Paths that differ by content, from `collectChanges`. Without it, a file has changed when its size has.
  * @param {string} [options.rootPath] Head root, used to locate package.json files.
  * @param {string} [options.buildDir]
  * @param {string} [options.mainFile]
@@ -421,16 +423,16 @@ export function fitRows(rows, budget) {
  * @param {{ warning?: Function }} [options.core]
  * @returns {{ summary: string[], markdown: string[], text: string, headTotal: number, baseTotal: number, hasBase: boolean, hasChanged: boolean, sections: Section[], omitted: { files: number, packages: number } }}
  */
-export function buildReport({ headMap = new Map(), baseMap = new Map(), hasBase = baseMap.size > 0, rootPath = ".", buildDir = DEFAULT_BUILD_DIR, mainFile = DEFAULT_MAIN_FILE, readPackageJson = true, extensions = [], maxLength = Infinity, core } = {}) {
+export function buildReport({ headMap = new Map(), baseMap = new Map(), hasBase = baseMap.size > 0, changed, rootPath = ".", buildDir = DEFAULT_BUILD_DIR, mainFile = DEFAULT_MAIN_FILE, readPackageJson = true, extensions = [], maxLength = Infinity, core } = {}) {
 	const allowed = normalizeExtensions(extensions);
 	const head = filterByExtensions(headMap, allowed);
 	const base = hasBase ? filterByExtensions(baseMap, allowed) : new Map();
 
 	const headTotal = totalSize(head);
 	const baseTotal = hasBase ? totalSize(base) : 0;
-	const hasChanged = hasBase && headTotal !== baseTotal;
-
-	const sections = buildSections(groupByPackage(head, base, { buildDir }), { hasBase, rootPath, buildDir, mainFile, readPackageJson, core });
+	const sizeChanged = hasBase && headTotal !== baseTotal;
+	const sections = buildSections(groupByPackage(head, base, { buildDir }), { hasBase, changed, rootPath, buildDir, mainFile, readPackageJson, core });
+	const hasChanged = hasBase && (changed ? sections.length > 0 : sizeChanged);
 
 	const summary = ["### Summary", `**Total size**: ${bytesToSize(headTotal)}<sup>*</sup>`];
 	const markdown = [];
@@ -480,11 +482,11 @@ export function buildReport({ headMap = new Map(), baseMap = new Map(), hasBase 
 
 		if (!hasBase) {
 			summary.push("No base branch to compare against.", "");
-		} else if (hasChanged) {
+		} else if (sizeChanged) {
 			const percent = printPercentChange(headTotal, baseTotal);
 			summary.push(`**Total change (Δ)**: ${printChange(headTotal, baseTotal)}${percent ? ` (${percent})` : ""}`, "", `<small><em>Table reports on changes to a package's main file.${sections.length > 1 ? " Other changes can be found in the collapsed <a href=\"#details\">Details</a> section below." : ""}</em></small>`, "");
 		} else {
-			summary.push("✅ **No change in file sizes**", "");
+			summary.push(hasChanged ? "✅ **No change in total size**" : "✅ **No change in file sizes**", "");
 		}
 
 		if (sections.length > 1) {

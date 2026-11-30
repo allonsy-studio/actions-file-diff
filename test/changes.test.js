@@ -204,6 +204,58 @@ describe("collectChanges", () => {
 		expect(text[1].skipped).toBe("file exceeds max-diff-size");
 	});
 
+	it("reads each side once with ignore-patterns, and still skips binary and unreadable files", async () => {
+		const ignorePatterns = [/x/g];
+		const headMap = tree(head, { "dist/same.txt": "s\n", "dist/bin.txt": "a\0b", "dist/edit.txt": "x1\n" });
+		const baseMap = tree(base, { "dist/same.txt": "s\n", "dist/bin.txt": "a\0c", "dist/edit.txt": "x2\n" });
+		headMap.set("dist/gone.txt", 3);
+		baseMap.set("dist/gone.txt", 3);
+
+		const { text, changed } = await collectChanges({ headMap, baseMap, headRoot: head, baseRoot: base, ignorePatterns, core: { warning() {} } });
+
+		expect([...changed].sort()).toEqual(["dist/bin.txt", "dist/edit.txt", "dist/gone.txt"]);
+		expect(Object.fromEntries(text.map(({ file, skipped }) => [file, skipped]))).toEqual({ "dist/bin.txt": "binary file", "dist/edit.txt": undefined, "dist/gone.txt": "unreadable (ENOENT)" });
+	});
+
+	it("compares derived files by content after ignore-patterns, and lets compressed copies follow their source", async () => {
+		const ignorePatterns = [/(?<=-webc-)[A-Za-z0-9_-]{5}/g];
+		const headMap = tree(head, {
+			"dist/a.js": "a\n",
+			"dist/a.js.map": '{"x":"p-webc-AAAAA"}',
+			"dist/a.js.gz": "zz1",
+			"dist/b.min.js": "b2\n",
+			"dist/b.min.js.br": "yy1",
+			"dist/c.css.map": "c2",
+			"dist/lone.gz": "g1",
+		});
+		const baseMap = tree(base, {
+			"dist/a.js": "a\n",
+			"dist/a.js.map": '{"x":"p-webc-BBBBB"}',
+			"dist/a.js.gz": "zz22",
+			"dist/b.min.js": "b1\n",
+			"dist/b.min.js.br": "yy2",
+			"dist/c.css.map": "c1",
+			"dist/lone.gz": "g2",
+		});
+
+		const { changed, text, stats } = await collectChanges({ headMap, baseMap, headRoot: head, baseRoot: base, ignorePatterns });
+
+		expect([...changed].sort()).toEqual(["dist/b.min.js", "dist/b.min.js.br", "dist/c.css.map", "dist/lone.gz"]);
+		expect(text).toEqual([]);
+		expect(stats).toMatchObject({ added: 0, removed: 0, modified: 0 });
+	});
+
+	it("lists changed paths, including same-size edits, and only compares without diffs", async () => {
+		const headMap = tree(head, { "dist/a.css": "ab\n", "dist/same.css": "s\n", "dist/new.js": "x\n" });
+		const baseMap = tree(base, { "dist/a.css": "ba\n", "dist/same.css": "s\n" });
+
+		const { changed, text, stats } = await collectChanges({ headMap, baseMap, headRoot: head, baseRoot: base, diffs: false });
+
+		expect([...changed].sort()).toEqual(["dist/a.css", "dist/new.js"]);
+		expect(stats).toMatchObject({ added: 1, modified: 1, additions: 0, deletions: 0 });
+		expect(text).toEqual([]);
+	});
+
 	it("reports added, removed and modified files with line stats", async () => {
 		const headMap = tree(head, { "dist/a.css": "a\nb\n", "dist/new.js": "x\n", "dist/same.js": "s\n", "dist/a.min.css": "ab" });
 		const baseMap = tree(base, { "dist/a.css": "a\n", "dist/old.js": "y\nz\n", "dist/same.js": "s\n", "dist/a.min.css": "a" });

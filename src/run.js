@@ -62,17 +62,25 @@ export async function run({ core, context, getOctokit, env = process.env }) {
 	if (timedOut) core.warning("Stopped matching renamed files after 30 seconds; some may show as added and removed. Add normalize-names patterns or narrow file-glob-pattern.");
 	if (renames.size > 0) core.info(`Matched ${renames.size} renamed file${renames.size === 1 ? "" : "s"} between base and head.`);
 
-	const reportOptions = { headMap, baseMap, hasBase, rootPath: inputs.headPath, buildDir: inputs.buildDir, mainFile: inputs.mainFile, readPackageJson: inputs.readPackageJson, extensions: inputs.extensions, core };
-	const report = buildReport(reportOptions);
-	/** The report, shortened to `limit` characters when it would be longer. */
-	const reportWithin = (limit) => (report.text.length <= limit ? report : buildReport({ ...reportOptions, maxLength: limit }));
+	// Content decides what changed, so a same-size edit counts and ignored noise doesn't.
+	const visual = inputs.visualDiff !== "none";
+	const changes = await collectChanges({ headMap, baseMap, headRoot: inputs.headPath, baseRoot: inputs.basePath, renames, ignorePatterns: inputs.ignorePatterns, extensions: inputs.extensions, maxDiffSize: inputs.maxDiffSize, maxDiffLines: inputs.maxDiffLines, diffs: visual, core });
 
-	let changes;
+	const reportOptions = { headMap, baseMap, hasBase, changed: changes.changed, rootPath: inputs.headPath, buildDir: inputs.buildDir, mainFile: inputs.mainFile, readPackageJson: inputs.readPackageJson, extensions: inputs.extensions, core };
+	const report = buildReport(reportOptions);
+	const shortened = new Map();
+	/** The report, shortened to `limit` characters when it would be longer, built once per limit. */
+	const reportWithin = (limit) => {
+		if (report.text.length <= limit) return report;
+		if (!shortened.has(limit)) shortened.set(limit, buildReport({ ...reportOptions, maxLength: limit }));
+		return shortened.get(limit);
+	};
+
 	let link;
+	let published = false;
 	let summaryMarkdown = "";
 
-	if (inputs.visualDiff !== "none") {
-		changes = await collectChanges({ headMap, baseMap, headRoot: inputs.headPath, baseRoot: inputs.basePath, renames, ignorePatterns: inputs.ignorePatterns, extensions: inputs.extensions, maxDiffSize: inputs.maxDiffSize, maxDiffLines: inputs.maxDiffLines, core });
+	if (visual) {
 		const rows = sizeRows(report.sections);
 		const totals = { headTotal: report.headTotal, baseTotal: report.baseTotal };
 
@@ -83,6 +91,7 @@ export async function run({ core, context, getOctokit, env = process.env }) {
 				const files = reportFiles({ title: inputs.commentHeader.replace(/^#+\s*/, "") || "File metrics", rows, hasBase, changes, totals, context: `${where} @ ${(pullRequest?.head?.sha ?? context.sha ?? "").slice(0, 7)}` });
 				await publishToBranch({ octokit: octokit(), owner, repo, branch: inputs.reportBranch, dir, files, message: `chore: file diff report for ${pullRequest ? `#${pullRequest.number}` : dir}` });
 				link = await reportUrl({ octokit: octokit(), owner, repo, dir, pagesUrl: inputs.pagesUrl });
+				published = true;
 				core.info(`Published the visual diff to ${inputs.reportBranch}/${dir}/ (${link}).`);
 			} catch (error) {
 				// Fork PRs get a read-only token; fall back to the job summary.
@@ -97,10 +106,12 @@ export async function run({ core, context, getOctokit, env = process.env }) {
 	}
 
 	const marker = commentMarker(inputs.commentHeader);
-	const stats = changes ? renderStats({ stats: changes.stats, imageCount: changes.images.length }) : "";
+	const stats = visual ? renderStats({ stats: changes.stats, imageCount: changes.images.length }) : "";
 	const commentReport = reportWithin(COMMENT_LIMIT - COMMENT_RESERVE);
 	const omittedNote = commentReport.omitted.files > 0 ? `<em>Some rows were left out to fit GitHub's comment limit.${link ? ` See the [full report](${link}).` : ""}</em>` : "";
-	const commentStats = [stats, link ? `📊 [View the visual diff](${link})` : ""].filter(Boolean).join("<br/>\n");
+	// Link the details only when there are some: the published page, or else the run's job summary.
+	const linkLine = !link || (hasBase && !report.hasChanged) ? "" : published ? `📊 [View the visual diff](${link})` : `📝 [Size and line diffs in the job summary](${link})`;
+	const commentStats = [stats, linkLine].filter(Boolean).join("<br/>\n");
 	const content = [marker, inputs.commentHeader, "", ...(commentStats ? [commentStats, ""] : []), commentReport.text, ...(omittedNote ? ["", omittedNote] : [])].join("\n");
 
 	if (inputs.comment) {
