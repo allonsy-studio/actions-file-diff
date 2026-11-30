@@ -32,6 +32,7 @@ const BRANCH_NAME = /^[A-Za-z0-9._-]+(?:\/[A-Za-z0-9._-]+)*$/;
  * @property {number} maxDiffSize
  * @property {number} maxDiffLines
  * @property {RegExp[]} normalizeNames
+ * @property {RegExp[]} ignorePatterns
  * @property {number} renameThreshold 0–100; 0 turns similarity matching off.
  */
 
@@ -90,6 +91,7 @@ export function readInputs(core) {
 		maxDiffSize: count("max-diff-size", DEFAULT_MAX_DIFF_SIZE),
 		maxDiffLines: count("max-diff-lines", DEFAULT_MAX_DIFF_LINES),
 		normalizeNames: compileNamePatterns(core.getMultilineInput("normalize-names", { trimWhitespace: true })),
+		ignorePatterns: compileNamePatterns(core.getMultilineInput("ignore-patterns", { trimWhitespace: true }), "ignore-patterns"),
 		renameThreshold,
 	};
 }

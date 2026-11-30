@@ -40,6 +40,7 @@ describe("readInputs", () => {
 			maxDiffSize: 256 * 1024,
 			maxDiffLines: 20000,
 			normalizeNames: [],
+			ignorePatterns: [],
 			renameThreshold: 50,
 		});
 	});
@@ -64,6 +65,7 @@ describe("readInputs", () => {
 		[{ comment: "maybe" }, /YAML 1.2/],
 		[{ "rename-threshold": "101" }, /Invalid rename-threshold "101"/],
 		[{ "normalize-names": "-[a-z]{4}\n([" }, /Invalid normalize-names pattern "\(\["/],
+		[{ "ignore-patterns": "([" }, /Invalid ignore-patterns pattern "\(\["/],
 	])("rejects %j", (values, message) => {
 		expect(() => readInputs(coreWith(values))).toThrow(message);
 	});
@@ -72,6 +74,10 @@ describe("readInputs", () => {
 		const inputs = readInputs(coreWith({ "normalize-names": "-[A-Za-z0-9]{6}(?=\\.)\n\\.[a-f0-9]{8}\\.", "rename-threshold": "0" }));
 		expect(inputs.normalizeNames.map(String)).toEqual(["/-[A-Za-z0-9]{6}(?=\\.)/g", "/\\.[a-f0-9]{8}\\./g"]);
 		expect(inputs.renameThreshold).toBe(0);
+	});
+
+	it("compiles ignore-patterns into global patterns", () => {
+		expect(readInputs(coreWith({ "ignore-patterns": "(?<=-webc-)[A-Za-z0-9_-]{5}" })).ignorePatterns.map(String)).toEqual(["/(?<=-webc-)[A-Za-z0-9_-]{5}/g"]);
 	});
 
 	it("lists the visual-diff modes", () => {

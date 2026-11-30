@@ -25678,7 +25678,7 @@ function getOctokit(token, options, ...additionalPlugins) {
 
 // src/changes.js
 import { execFile } from "node:child_process";
-import { closeSync, openSync, readSync } from "node:fs";
+import { closeSync, mkdtempSync, openSync, readFileSync as readFileSync3, readSync, rmSync, writeFileSync } from "node:fs";
 import { devNull, tmpdir } from "node:os";
 import { join as join6 } from "node:path";
 import { promisify } from "node:util";
@@ -28519,6 +28519,10 @@ var DIFF_CONCURRENCY = 4;
 var SNIFF_BYTES = 8e3;
 var COMPARE_CHUNK = 64 * 1024;
 var MAX_OUTPUT = 32 * 1024 * 1024;
+var IGNORED = "[ignored]";
+function ignoreMatches(text, patterns) {
+  return patterns.reduce((out, pattern) => out.replace(pattern, IGNORED), text);
+}
 function isBinary(buffer) {
   return buffer.subarray(0, SNIFF_BYTES).includes(0);
 }
@@ -28599,7 +28603,7 @@ async function gitDiff({ basePath, headPath, git = "git", timeout = DIFF_TIMEOUT
     throw Object.assign(new Error(reason), { reason, cause: error2 });
   }
 }
-async function collectChanges({ headMap, baseMap = /* @__PURE__ */ new Map(), headRoot, baseRoot, renames = /* @__PURE__ */ new Map(), extensions = [], maxDiffSize = DEFAULT_MAX_DIFF_SIZE, maxDiffLines = DEFAULT_MAX_DIFF_LINES, git = "git", diffTimeout = DIFF_TIMEOUT, diffTimeBudget = DIFF_TIME_BUDGET, core }) {
+async function collectChanges({ headMap, baseMap = /* @__PURE__ */ new Map(), headRoot, baseRoot, renames = /* @__PURE__ */ new Map(), ignorePatterns = [], extensions = [], maxDiffSize = DEFAULT_MAX_DIFF_SIZE, maxDiffLines = DEFAULT_MAX_DIFF_LINES, git = "git", diffTimeout = DIFF_TIMEOUT, diffTimeBudget = DIFF_TIME_BUDGET, core }) {
   const allowed = normalizeExtensions(extensions);
   const head = filterByExtensions(headMap, allowed);
   const base = filterByExtensions(baseMap, allowed);
@@ -28621,6 +28625,20 @@ async function collectChanges({ headMap, baseMap = /* @__PURE__ */ new Map(), he
     if (status === "modified" && headByteSize === baseByteSize) {
       try {
         if (sameContent(headPath, basePath)) return;
+      } catch (error2) {
+        failure = error2;
+      }
+    }
+    let ignored;
+    const textFile = !isImage(file) || baseExtension(file) === "svg";
+    if (status === "modified" && !failure && ignorePatterns.length > 0 && textFile && Math.max(headByteSize, baseByteSize) <= maxDiffSize) {
+      try {
+        const headContent = readFileSync3(headPath);
+        const baseContent = readFileSync3(basePath);
+        if (!isBinary(headContent) && !isBinary(baseContent)) {
+          ignored = { head: ignoreMatches(headContent.toString("utf8"), ignorePatterns), base: ignoreMatches(baseContent.toString("utf8"), ignorePatterns) };
+          if (ignored.head === ignored.base) return;
+        }
       } catch (error2) {
         failure = error2;
       }
@@ -28651,7 +28669,7 @@ async function collectChanges({ headMap, baseMap = /* @__PURE__ */ new Map(), he
       change.skipped = "file exceeds max-diff-size";
       return;
     }
-    pending.push({ change, headPath, basePath });
+    pending.push({ change, headPath, basePath, ignored });
   });
   if (unreadable.length > 0) core?.warning?.(`Could not read ${unreadable.length} file${unreadable.length === 1 ? "" : "s"}; listed without a diff: ${unreadable.slice(0, 5).join(", ")}${unreadable.length > 5 ? ", \u2026" : ""}`);
   if (pending.length > 0 && !await hasGit(git)) {
@@ -28661,33 +28679,44 @@ async function collectChanges({ headMap, baseMap = /* @__PURE__ */ new Map(), he
   }
   const started = Date.now();
   let retained = 0;
-  for (let i = 0; i < pending.length; i += DIFF_CONCURRENCY * 8) {
-    const batch = pending.slice(i, i + DIFF_CONCURRENCY * 8);
-    const results = await mapLimit(batch, DIFF_CONCURRENCY, async ({ headPath, basePath }) => {
-      if (Date.now() - started > diffTimeBudget) return { reason: "diff time budget exhausted" };
-      try {
-        return await gitDiff({ basePath, headPath, git, timeout: diffTimeout });
-      } catch (error2) {
-        return { reason: error2.reason ?? error2.message };
-      }
-    });
-    results.forEach((result, index) => {
-      const { change } = batch[index];
-      if (result.reason) {
-        change.skipped = result.reason;
-        return;
-      }
-      change.additions = result.additions;
-      change.deletions = result.deletions;
-      stats.additions += result.additions;
-      stats.deletions += result.deletions;
-      const lines = result.hunks.reduce((sum, hunk) => sum + hunk.lines.length + 1, 0);
-      if (retained + lines > maxDiffLines) change.omitted = `the report's diff budget (${maxDiffLines.toLocaleString("en-US")} lines) is used up`;
-      else {
-        retained += lines;
-        change.hunks = result.hunks;
-      }
-    });
+  const scratch = pending.some(({ ignored }) => ignored) ? mkdtempSync(join6(tmpdir(), "file-diff-")) : void 0;
+  try {
+    for (let i = 0; i < pending.length; i += DIFF_CONCURRENCY * 8) {
+      const batch = pending.slice(i, i + DIFF_CONCURRENCY * 8);
+      const results = await mapLimit(batch, DIFF_CONCURRENCY, async ({ headPath, basePath, ignored }, index) => {
+        if (Date.now() - started > diffTimeBudget) return { reason: "diff time budget exhausted" };
+        try {
+          if (!ignored) return await gitDiff({ basePath, headPath, git, timeout: diffTimeout });
+          const copy = (side) => {
+            const path11 = join6(scratch, `${i + index}.${side}`);
+            writeFileSync(path11, ignored[side]);
+            return path11;
+          };
+          return await gitDiff({ basePath: copy("base"), headPath: copy("head"), git, timeout: diffTimeout });
+        } catch (error2) {
+          return { reason: error2.reason ?? error2.message };
+        }
+      });
+      results.forEach((result, index) => {
+        const { change } = batch[index];
+        if (result.reason) {
+          change.skipped = result.reason;
+          return;
+        }
+        change.additions = result.additions;
+        change.deletions = result.deletions;
+        stats.additions += result.additions;
+        stats.deletions += result.deletions;
+        const lines = result.hunks.reduce((sum, hunk) => sum + hunk.lines.length + 1, 0);
+        if (retained + lines > maxDiffLines) change.omitted = `the report's diff budget (${maxDiffLines.toLocaleString("en-US")} lines) is used up`;
+        else {
+          retained += lines;
+          change.hunks = result.hunks;
+        }
+      });
+    }
+  } finally {
+    if (scratch) rmSync(scratch, { recursive: true, force: true });
   }
   return { text, images, stats };
 }
@@ -28786,7 +28815,7 @@ async function publishToBranch({ octokit, owner, repo, branch, dir, files, messa
 }
 
 // src/renames.js
-import { readFileSync as readFileSync3 } from "node:fs";
+import { readFileSync as readFileSync4 } from "node:fs";
 import { join as join7 } from "node:path";
 var DEFAULT_RENAME_THRESHOLD = 50;
 var MAX_RENAME_CANDIDATES = 200;
@@ -28795,12 +28824,12 @@ var RENAME_TIME_BUDGET = 3e4;
 var PLACEHOLDER = "[hash]";
 var CHUNK = 64;
 var BOUNDARY = /(?<=[\n}])/;
-function compileNamePatterns(lines = []) {
+function compileNamePatterns(lines = [], input = "normalize-names") {
   return lines.map((line) => String(line ?? "").trim()).filter(Boolean).map((line) => {
     try {
       return new RegExp(line, "g");
     } catch (error2) {
-      throw new Error(`Invalid normalize-names pattern "${line}": ${error2.message}`, { cause: error2 });
+      throw new Error(`Invalid ${input} pattern "${line}": ${error2.message}`, { cause: error2 });
     }
   });
 }
@@ -28861,7 +28890,7 @@ function matchRenames({ headMap, baseMap, headRoot, baseRoot, normalizeNames = [
       const read = (root, map) => (path11) => {
         if (map.get(path11) > maxSize) return void 0;
         try {
-          return readFileSync3(join7(root, path11));
+          return readFileSync4(join7(root, path11));
         } catch {
           return void 0;
         }
@@ -28944,12 +28973,13 @@ function readInputs(core) {
     maxDiffSize: count("max-diff-size", DEFAULT_MAX_DIFF_SIZE),
     maxDiffLines: count("max-diff-lines", DEFAULT_MAX_DIFF_LINES),
     normalizeNames: compileNamePatterns(core.getMultilineInput("normalize-names", { trimWhitespace: true })),
+    ignorePatterns: compileNamePatterns(core.getMultilineInput("ignore-patterns", { trimWhitespace: true }), "ignore-patterns"),
     renameThreshold
   };
 }
 
 // src/page.js
-import { readFileSync as readFileSync4 } from "node:fs";
+import { readFileSync as readFileSync5 } from "node:fs";
 
 // node_modules/diff/libesm/diff/base.js
 var Diff = class {
@@ -30920,7 +30950,7 @@ function reportFiles(options) {
       ["base", image.basePath, image.baseByteSize]
     ].forEach(([side, path11, size]) => {
       if (!path11 || size > MAX_IMAGE_SIZE) return;
-      files.push({ path: `images/${side}/${image.file}`, content: readFileSync4(path11) });
+      files.push({ path: `images/${side}/${image.file}`, content: readFileSync5(path11) });
       urls[side] = `images/${side}/${encodePath(image.file)}`;
     });
     imageUrls.set(image.file, urls);
@@ -30961,7 +30991,7 @@ async function run({ core, context: context3, getOctokit: getOctokit2, env = pro
   let link;
   let summaryMarkdown = "";
   if (inputs.visualDiff !== "none") {
-    changes = await collectChanges({ headMap, baseMap, headRoot: inputs.headPath, baseRoot: inputs.basePath, renames, extensions: inputs.extensions, maxDiffSize: inputs.maxDiffSize, maxDiffLines: inputs.maxDiffLines, core });
+    changes = await collectChanges({ headMap, baseMap, headRoot: inputs.headPath, baseRoot: inputs.basePath, renames, ignorePatterns: inputs.ignorePatterns, extensions: inputs.extensions, maxDiffSize: inputs.maxDiffSize, maxDiffLines: inputs.maxDiffLines, core });
     const rows = sizeRows(report.sections);
     const totals = { headTotal: report.headTotal, baseTotal: report.baseTotal };
     if (inputs.visualDiff === "branch") {

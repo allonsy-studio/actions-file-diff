@@ -189,6 +189,21 @@ describe("collectChanges", () => {
 		expect(stats).toMatchObject({ modified: 2, added: 0, removed: 0 });
 	});
 
+	it("leaves out files that differ only in ignore-patterns matches, and diffs the rest without them", async () => {
+		const ignorePatterns = [/(?<=-webc-)[A-Za-z0-9_-]{5}/g];
+		const headMap = tree(head, { "dist/a.html": '<nav id="x-webc-AAAAA">\n', "dist/b.html": '<p id="x-webc-CCCCCC">\nnew\n', "dist/c.svg": '<svg id="i-webc-EEEEE"/>\n', "dist/big.html": 'id="x-webc-GGGGG" padding past the limit\n' });
+		const baseMap = tree(base, { "dist/a.html": '<nav id="x-webc-BBBBB">\n', "dist/b.html": '<p id="x-webc-DDDDD">\n', "dist/c.svg": '<svg id="i-webc-FFFFF"/>\n', "dist/big.html": 'id="x-webc-HHHHH" padding past the limit\n' });
+
+		const { text, images, stats } = await collectChanges({ headMap, baseMap, headRoot: head, baseRoot: base, ignorePatterns, maxDiffSize: 30 });
+
+		// `big.html` is over max-diff-size, so it compares byte for byte.
+		expect(text.map(({ file }) => file)).toEqual(["dist/b.html", "dist/big.html"]);
+		expect(images).toEqual([]);
+		expect(stats).toMatchObject({ modified: 2, additions: 2, deletions: 1 });
+		expect(text[0].hunks[0].lines).toEqual(['-<p id="x-webc-[ignored]">', '+<p id="x-webc-[ignored]C">', "+new"]);
+		expect(text[1].skipped).toBe("file exceeds max-diff-size");
+	});
+
 	it("reports added, removed and modified files with line stats", async () => {
 		const headMap = tree(head, { "dist/a.css": "a\nb\n", "dist/new.js": "x\n", "dist/same.js": "s\n", "dist/a.min.css": "ab" });
 		const baseMap = tree(base, { "dist/a.css": "a\n", "dist/old.js": "y\nz\n", "dist/same.js": "s\n", "dist/a.min.css": "a" });
