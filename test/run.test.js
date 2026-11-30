@@ -129,6 +129,18 @@ describe("run", () => {
 		expect(fake.files("gh-pages")).toEqual({ "index.html": "site" });
 	});
 
+	it("lists only changed rows in the comment, and every file in the job summary", async () => {
+		put(head, { "packages/foo/dist/other.css": "x\n", "packages/bar/dist/index.css": "y\n" });
+		put(base, { "packages/foo/dist/other.css": "x\n", "packages/bar/dist/index.css": "y\n" });
+		const state = await go(inputs({ "visual-diff": "none" }), { env: { GITHUB_STEP_SUMMARY: "set", GITHUB_REPOSITORY: "o/r", GITHUB_RUN_ID: "9" } });
+		const body = fake.comments[0].body;
+		expect(body).not.toContain("other.css");
+		expect(body).not.toContain("#### bar");
+		expect(body).toContain("<em>1 unchanged file is hidden. See every file in the [job summary](https://github.com/o/r/actions/runs/9).</em>");
+		expect(state.summary).toContain("other.css");
+		expect(state.summary).toContain("#### bar");
+	});
+
 	it("reports a same-size content change as changed", async () => {
 		put(head, { "packages/foo/dist/index.css": "b\n" });
 		const state = await go(inputs({ "visual-diff": "none", comment: "false" }));

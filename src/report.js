@@ -345,8 +345,43 @@ export function buildFileRow({ readableFilename, files, hasBase, isMainFile = fa
 }
 
 /**
+ * Whether a file differs between head and base: by content when `changed` is given, else by size.
+ * @param {FileEntry} entry
+ * @param {Set<string>} [changed]
+ * @returns {boolean}
+ */
+const entryChanged = ({ path, headByteSize, baseByteSize }, changed) => (changed ? changed.has(path) : headByteSize !== baseByteSize);
+
+/**
+ * Whether a file's row changed: the file itself or its minified or gzipped sibling.
+ * @param {string} readableFilename
+ * @param {Map<string, FileEntry>} files
+ * @param {Set<string>} [changed]
+ * @returns {boolean}
+ */
+export function rowChanged(readableFilename, files, changed) {
+	return [readableFilename, minifiedName(readableFilename), gzippedName(readableFilename)].some((name) => {
+		const entry = name ? files.get(name) : undefined;
+		return entry ? entryChanged(entry, changed) : false;
+	});
+}
+
+/** Indexes of the Minified and Gzipped cells in a row. */
+const SIBLING_COLUMNS = [2, 3];
+
+/**
+ * Drops the Minified and Gzipped columns when no row has a value in them.
+ * @param {string[][]} rows Every row the report shows.
+ * @returns {(row: string[]) => string[]} Applies the same columns to a header or row.
+ */
+export function siblingColumns(rows) {
+	const empty = SIBLING_COLUMNS.filter((index) => rows.every((row) => row[index].trim() === "-"));
+	return (row) => row.filter((_, index) => !empty.includes(index));
+}
+
+/**
  * Turns packages into report sections. A section is included when any file
- * differs between head and base, or always when there is no base.
+ * differs between head and base, always when there is no base, and always with `includeUnchanged`.
  * @param {Map<string, Package>} packages
  * @param {object} options
  * @param {boolean} options.hasBase
@@ -355,16 +390,17 @@ export function buildFileRow({ readableFilename, files, hasBase, isMainFile = fa
  * @param {string} [options.buildDir]
  * @param {string} [options.mainFile]
  * @param {boolean} [options.readPackageJson]
+ * @param {boolean} [options.includeUnchanged]
  * @param {{ warning?: Function }} [options.core]
  * @returns {Section[]}
  */
-export function buildSections(packages, { hasBase, changed, rootPath = ".", buildDir = DEFAULT_BUILD_DIR, mainFile = DEFAULT_MAIN_FILE, readPackageJson = true, core } = {}) {
+export function buildSections(packages, { hasBase, changed, rootPath = ".", buildDir = DEFAULT_BUILD_DIR, mainFile = DEFAULT_MAIN_FILE, readPackageJson = true, includeUnchanged = false, core } = {}) {
 	const sections = [];
 
 	packages.forEach(({ name, packageDir, files }) => {
 		if (files.size === 0) return;
-		const hasChange = [...files.values()].some(({ path, headByteSize, baseByteSize }) => (changed ? changed.has(path) : headByteSize !== baseByteSize));
-		if (hasBase && !hasChange) return;
+		const hasChange = [...files.values()].some((entry) => entryChanged(entry, changed));
+		if (hasBase && !hasChange && !includeUnchanged) return;
 
 		sections.push({
 			name,
@@ -420,10 +456,11 @@ export function fitRows(rows, budget) {
  * @param {boolean} [options.readPackageJson]
  * @param {string|string[]} [options.extensions]
  * @param {number} [options.maxLength] Soft cap on `text` length in characters. Rows past it are replaced by a note, so the report fits in a pull request comment.
+ * @param {boolean} [options.full] List every package and file. Otherwise, with a base, only changed rows are listed.
  * @param {{ warning?: Function }} [options.core]
- * @returns {{ summary: string[], markdown: string[], text: string, headTotal: number, baseTotal: number, hasBase: boolean, hasChanged: boolean, sections: Section[], omitted: { files: number, packages: number } }}
+ * @returns {{ summary: string[], markdown: string[], text: string, headTotal: number, baseTotal: number, hasBase: boolean, hasChanged: boolean, sections: Section[], omitted: { files: number, packages: number }, hidden: number }}
  */
-export function buildReport({ headMap = new Map(), baseMap = new Map(), hasBase = baseMap.size > 0, changed, rootPath = ".", buildDir = DEFAULT_BUILD_DIR, mainFile = DEFAULT_MAIN_FILE, readPackageJson = true, extensions = [], maxLength = Infinity, core } = {}) {
+export function buildReport({ headMap = new Map(), baseMap = new Map(), hasBase = baseMap.size > 0, changed, rootPath = ".", buildDir = DEFAULT_BUILD_DIR, mainFile = DEFAULT_MAIN_FILE, readPackageJson = true, extensions = [], maxLength = Infinity, full = false, core } = {}) {
 	const allowed = normalizeExtensions(extensions);
 	const head = filterByExtensions(headMap, allowed);
 	const base = hasBase ? filterByExtensions(baseMap, allowed) : new Map();
@@ -431,33 +468,43 @@ export function buildReport({ headMap = new Map(), baseMap = new Map(), hasBase 
 	const headTotal = totalSize(head);
 	const baseTotal = hasBase ? totalSize(base) : 0;
 	const sizeChanged = hasBase && headTotal !== baseTotal;
-	const sections = buildSections(groupByPackage(head, base, { buildDir }), { hasBase, changed, rootPath, buildDir, mainFile, readPackageJson, core });
+	const listed = buildSections(groupByPackage(head, base, { buildDir }), { hasBase, changed, rootPath, buildDir, mainFile, readPackageJson, includeUnchanged: full, core });
+	const sections = listed.filter((section) => !hasBase || section.hasChange);
 	const hasChanged = hasBase && (changed ? sections.length > 0 : sizeChanged);
+	// Without a base, every row is new, so the short list is the full one.
+	const shortList = hasBase && !full;
 
 	const summary = ["### Summary", `**Total size**: ${bytesToSize(headTotal)}<sup>*</sup>`];
 	const markdown = [];
 	const omitted = { files: 0, packages: 0 };
+	let hidden = 0;
 
-	if (sections.length === 0) {
-		summary.push("", "🎉 No changes detected in any packages");
-	} else {
-		const tableHead = ["Filename", "Head", "Minified", "Gzipped", ...(hasBase ? ["Compared to base"] : [])];
-
+	if (sections.length === 0) summary.push("", "🎉 No changes detected in any packages");
+	if (sections.length > 0 || (full && listed.length > 0)) {
 		const summaryRows = [];
-		const tables = sections.map(({ name, mainFile: packageMain, files }) => {
+		const tables = (shortList ? sections : listed).flatMap(({ name, mainFile: packageMain, files }) => {
 			const rows = [];
 			[...files.keys()].sort().forEach((readableFilename) => {
 				if (!isReportedFile(readableFilename)) return;
+				if (shortList && !rowChanged(readableFilename, files, changed)) {
+					hidden++;
+					return;
+				}
 				const isMainFile = readableFilename === packageMain;
 				const row = buildFileRow({ readableFilename, files, hasBase, isMainFile });
 				if (isMainFile) summaryRows.push([name, ...row.slice(1)]);
 				rows.push(row);
 			});
-			return { name, rows };
+			return rows.length > 0 ? [{ name, rows }] : [];
 		});
 
+		const columns = siblingColumns([...summaryRows, ...tables.flatMap(({ rows }) => rows)]);
+		const tableHead = columns(["Filename", "Head", "Minified", "Gzipped", ...(hasBase ? ["Compared to base"] : [])]);
+		const summaryHead = columns(["Package", "Size", "Minified", "Gzipped", ...(hasBase ? ["Δ"] : [])]);
+		tables.forEach((table) => (table.rows = table.rows.map(columns)));
+		summaryRows.forEach((row, index) => (summaryRows[index] = columns(row)));
+
 		let budget = maxLength - FIXED_OVERHEAD;
-		const summaryHead = ["Package", "Size", "Minified", "Gzipped", ...(hasBase ? ["Δ"] : [])];
 		const summaryFit = fitRows(summaryRows, Math.max(0, budget * SUMMARY_SHARE));
 		budget -= summaryFit.used;
 
@@ -482,14 +529,16 @@ export function buildReport({ headMap = new Map(), baseMap = new Map(), hasBase 
 
 		if (!hasBase) {
 			summary.push("No base branch to compare against.", "");
+		} else if (sections.length === 0) {
+			summary.push("");
 		} else if (sizeChanged) {
 			const percent = printPercentChange(headTotal, baseTotal);
-			summary.push(`**Total change (Δ)**: ${printChange(headTotal, baseTotal)}${percent ? ` (${percent})` : ""}`, "", `<small><em>Table reports on changes to a package's main file.${sections.length > 1 ? " Other changes can be found in the collapsed <a href=\"#details\">Details</a> section below." : ""}</em></small>`, "");
+			summary.push(`**Total change (Δ)**: ${printChange(headTotal, baseTotal)}${percent ? ` (${percent})` : ""}`, "", `<small><em>Table reports on changes to a package's main file.${tables.length > 1 ? " Other changes can be found in the collapsed <a href=\"#details\">Details</a> section below." : ""}</em></small>`, "");
 		} else {
 			summary.push(hasChanged ? "✅ **No change in total size**" : "✅ **No change in file sizes**", "");
 		}
 
-		if (sections.length > 1) {
+		if (tables.length > 1) {
 			markdown.unshift('<a name="details"></a>', "<details>", "<summary><b>File change details</b></summary>", "");
 			markdown.push("", "</details>");
 		}
@@ -510,5 +559,6 @@ export function buildReport({ headMap = new Map(), baseMap = new Map(), hasBase 
 		hasChanged,
 		sections,
 		omitted,
+		hidden,
 	};
 }

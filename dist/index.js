@@ -28399,12 +28399,24 @@ function buildFileRow({ readableFilename, files, hasBase, isMainFile = false }) 
   const gzipSize = removed ? " - " : siblingCell(gzippedName(readableFilename));
   return [isMainFile ? `**${readableFilename}**` : readableFilename, size, minSize, gzipSize, ...hasBase ? [delta] : []];
 }
-function buildSections(packages, { hasBase, changed, rootPath = ".", buildDir = DEFAULT_BUILD_DIR, mainFile = DEFAULT_MAIN_FILE, readPackageJson = true, core } = {}) {
+var entryChanged = ({ path: path11, headByteSize, baseByteSize }, changed) => changed ? changed.has(path11) : headByteSize !== baseByteSize;
+function rowChanged(readableFilename, files, changed) {
+  return [readableFilename, minifiedName(readableFilename), gzippedName(readableFilename)].some((name) => {
+    const entry = name ? files.get(name) : void 0;
+    return entry ? entryChanged(entry, changed) : false;
+  });
+}
+var SIBLING_COLUMNS = [2, 3];
+function siblingColumns(rows) {
+  const empty = SIBLING_COLUMNS.filter((index) => rows.every((row) => row[index].trim() === "-"));
+  return (row) => row.filter((_, index) => !empty.includes(index));
+}
+function buildSections(packages, { hasBase, changed, rootPath = ".", buildDir = DEFAULT_BUILD_DIR, mainFile = DEFAULT_MAIN_FILE, readPackageJson = true, includeUnchanged = false, core } = {}) {
   const sections = [];
   packages.forEach(({ name, packageDir, files }) => {
     if (files.size === 0) return;
-    const hasChange = [...files.values()].some(({ path: path11, headByteSize, baseByteSize }) => changed ? changed.has(path11) : headByteSize !== baseByteSize);
-    if (hasBase && !hasChange) return;
+    const hasChange = [...files.values()].some((entry) => entryChanged(entry, changed));
+    if (hasBase && !hasChange && !includeUnchanged) return;
     sections.push({
       name,
       packageDir,
@@ -28429,36 +28441,45 @@ function fitRows(rows, budget) {
   }
   return { kept, used };
 }
-function buildReport({ headMap = /* @__PURE__ */ new Map(), baseMap = /* @__PURE__ */ new Map(), hasBase = baseMap.size > 0, changed, rootPath = ".", buildDir = DEFAULT_BUILD_DIR, mainFile = DEFAULT_MAIN_FILE, readPackageJson = true, extensions = [], maxLength = Infinity, core } = {}) {
+function buildReport({ headMap = /* @__PURE__ */ new Map(), baseMap = /* @__PURE__ */ new Map(), hasBase = baseMap.size > 0, changed, rootPath = ".", buildDir = DEFAULT_BUILD_DIR, mainFile = DEFAULT_MAIN_FILE, readPackageJson = true, extensions = [], maxLength = Infinity, full = false, core } = {}) {
   const allowed = normalizeExtensions(extensions);
   const head = filterByExtensions(headMap, allowed);
   const base = hasBase ? filterByExtensions(baseMap, allowed) : /* @__PURE__ */ new Map();
   const headTotal = totalSize(head);
   const baseTotal = hasBase ? totalSize(base) : 0;
   const sizeChanged = hasBase && headTotal !== baseTotal;
-  const sections = buildSections(groupByPackage(head, base, { buildDir }), { hasBase, changed, rootPath, buildDir, mainFile, readPackageJson, core });
+  const listed = buildSections(groupByPackage(head, base, { buildDir }), { hasBase, changed, rootPath, buildDir, mainFile, readPackageJson, includeUnchanged: full, core });
+  const sections = listed.filter((section) => !hasBase || section.hasChange);
   const hasChanged = hasBase && (changed ? sections.length > 0 : sizeChanged);
+  const shortList = hasBase && !full;
   const summary2 = ["### Summary", `**Total size**: ${bytesToSize(headTotal)}<sup>*</sup>`];
   const markdown = [];
   const omitted = { files: 0, packages: 0 };
-  if (sections.length === 0) {
-    summary2.push("", "\u{1F389} No changes detected in any packages");
-  } else {
-    const tableHead = ["Filename", "Head", "Minified", "Gzipped", ...hasBase ? ["Compared to base"] : []];
+  let hidden = 0;
+  if (sections.length === 0) summary2.push("", "\u{1F389} No changes detected in any packages");
+  if (sections.length > 0 || full && listed.length > 0) {
     const summaryRows = [];
-    const tables = sections.map(({ name, mainFile: packageMain, files }) => {
+    const tables = (shortList ? sections : listed).flatMap(({ name, mainFile: packageMain, files }) => {
       const rows = [];
       [...files.keys()].sort().forEach((readableFilename) => {
         if (!isReportedFile(readableFilename)) return;
+        if (shortList && !rowChanged(readableFilename, files, changed)) {
+          hidden++;
+          return;
+        }
         const isMainFile = readableFilename === packageMain;
         const row = buildFileRow({ readableFilename, files, hasBase, isMainFile });
         if (isMainFile) summaryRows.push([name, ...row.slice(1)]);
         rows.push(row);
       });
-      return { name, rows };
+      return rows.length > 0 ? [{ name, rows }] : [];
     });
+    const columns = siblingColumns([...summaryRows, ...tables.flatMap(({ rows }) => rows)]);
+    const tableHead = columns(["Filename", "Head", "Minified", "Gzipped", ...hasBase ? ["Compared to base"] : []]);
+    const summaryHead = columns(["Package", "Size", "Minified", "Gzipped", ...hasBase ? ["\u0394"] : []]);
+    tables.forEach((table) => table.rows = table.rows.map(columns));
+    summaryRows.forEach((row, index) => summaryRows[index] = columns(row));
     let budget = maxLength - FIXED_OVERHEAD;
-    const summaryHead = ["Package", "Size", "Minified", "Gzipped", ...hasBase ? ["\u0394"] : []];
     const summaryFit = fitRows(summaryRows, Math.max(0, budget * SUMMARY_SHARE));
     budget -= summaryFit.used;
     tables.forEach(({ name, rows }) => {
@@ -28481,13 +28502,15 @@ function buildReport({ headMap = /* @__PURE__ */ new Map(), baseMap = /* @__PURE
     if (omitted.packages > 0) markdown.push("", `<em>\u2026 ${omitted.packages} more ${omitted.packages === 1 ? "package" : "packages"} not shown.</em>`);
     if (!hasBase) {
       summary2.push("No base branch to compare against.", "");
+    } else if (sections.length === 0) {
+      summary2.push("");
     } else if (sizeChanged) {
       const percent = printPercentChange(headTotal, baseTotal);
-      summary2.push(`**Total change (\u0394)**: ${printChange(headTotal, baseTotal)}${percent ? ` (${percent})` : ""}`, "", `<small><em>Table reports on changes to a package's main file.${sections.length > 1 ? ' Other changes can be found in the collapsed <a href="#details">Details</a> section below.' : ""}</em></small>`, "");
+      summary2.push(`**Total change (\u0394)**: ${printChange(headTotal, baseTotal)}${percent ? ` (${percent})` : ""}`, "", `<small><em>Table reports on changes to a package's main file.${tables.length > 1 ? ' Other changes can be found in the collapsed <a href="#details">Details</a> section below.' : ""}</em></small>`, "");
     } else {
       summary2.push(hasChanged ? "\u2705 **No change in total size**" : "\u2705 **No change in file sizes**", "");
     }
-    if (sections.length > 1) {
+    if (tables.length > 1) {
       markdown.unshift('<a name="details"></a>', "<details>", "<summary><b>File change details</b></summary>", "");
       markdown.push("", "</details>");
     }
@@ -28504,7 +28527,8 @@ function buildReport({ headMap = /* @__PURE__ */ new Map(), baseMap = /* @__PURE
     hasBase,
     hasChanged,
     sections,
-    omitted
+    omitted,
+    hidden
   };
 }
 
@@ -31049,11 +31073,14 @@ async function run({ core, context: context3, getOctokit: getOctokit2, env = pro
   const changes = await collectChanges({ headMap, baseMap, headRoot: inputs.headPath, baseRoot: inputs.basePath, renames, ignorePatterns: inputs.ignorePatterns, extensions: inputs.extensions, maxDiffSize: inputs.maxDiffSize, maxDiffLines: inputs.maxDiffLines, diffs: visual, core });
   const reportOptions = { headMap, baseMap, hasBase, changed: changes.changed, rootPath: inputs.headPath, buildDir: inputs.buildDir, mainFile: inputs.mainFile, readPackageJson: inputs.readPackageJson, extensions: inputs.extensions, core };
   const report = buildReport(reportOptions);
+  const fullReport = buildReport({ ...reportOptions, full: true });
   const shortened = /* @__PURE__ */ new Map();
-  const reportWithin = (limit) => {
-    if (report.text.length <= limit) return report;
-    if (!shortened.has(limit)) shortened.set(limit, buildReport({ ...reportOptions, maxLength: limit }));
-    return shortened.get(limit);
+  const reportWithin = (limit, full = false) => {
+    const whole = full ? fullReport : report;
+    if (whole.text.length <= limit) return whole;
+    const key = `${full}:${limit}`;
+    if (!shortened.has(key)) shortened.set(key, buildReport({ ...reportOptions, full, maxLength: limit }));
+    return shortened.get(key);
   };
   let link;
   let published = false;
@@ -31074,14 +31101,16 @@ async function run({ core, context: context3, getOctokit: getOctokit2, env = pro
         core.warning(`Unable to publish the visual diff to "${inputs.reportBranch}" (${error2.message}). Falling back to the job summary; the token needs contents: write.`);
       }
     }
-    const summaryReport = reportWithin(SUMMARY_BUDGET / 2);
+    const summaryReport = reportWithin(SUMMARY_BUDGET / 2, true);
     summaryMarkdown = renderSummaryMarkdown({ rows, hasBase, changes, budget: Math.max(0, SUMMARY_BUDGET - Buffer.byteLength(summaryReport.text)), reportUrl: link });
     link ??= runUrl(env);
   }
   const marker = commentMarker(inputs.commentHeader);
   const stats = visual ? renderStats({ stats: changes.stats, imageCount: changes.images.length }) : "";
   const commentReport = reportWithin(COMMENT_LIMIT - COMMENT_RESERVE);
-  const omittedNote = commentReport.omitted.files > 0 ? `<em>Some rows were left out to fit GitHub's comment limit.${link ? ` See the [full report](${link}).` : ""}</em>` : "";
+  const summaryUrl = env.GITHUB_STEP_SUMMARY ? runUrl(env) : void 0;
+  const notes = [commentReport.omitted.files > 0 ? `Some rows were left out to fit GitHub's comment limit.${link ? ` See the [full report](${link}).` : ""}` : "", commentReport.hidden > 0 ? `${commentReport.hidden} unchanged ${commentReport.hidden === 1 ? "file is" : "files are"} hidden.${summaryUrl ? ` See every file in the [job summary](${summaryUrl}).` : ""}` : ""].filter(Boolean);
+  const omittedNote = notes.length > 0 ? `<em>${notes.join(" ")}</em>` : "";
   const linkLine = !link || hasBase && !report.hasChanged ? "" : published ? `\u{1F4CA} [View the visual diff](${link})` : `\u{1F4DD} [Size and line diffs in the job summary](${link})`;
   const commentStats = [stats, linkLine].filter(Boolean).join("<br/>\n");
   const content = [marker, inputs.commentHeader, "", ...commentStats ? [commentStats, ""] : [], commentReport.text, ...omittedNote ? ["", omittedNote] : []].join("\n");
@@ -31098,10 +31127,10 @@ async function run({ core, context: context3, getOctokit: getOctokit2, env = pro
     }
   }
   core.startGroup(inputs.commentHeader);
-  core.info(report.text);
+  core.info(fullReport.text);
   core.endGroup();
   if (env.GITHUB_STEP_SUMMARY) {
-    const summaryReport = reportWithin(SUMMARY_BUDGET / 2);
+    const summaryReport = reportWithin(SUMMARY_BUDGET / 2, true);
     await core.summary.addRaw([inputs.commentHeader, "", ...stats ? [stats, ""] : [], summaryReport.text, "", summaryMarkdown].join("\n"), true).write();
   }
   core.setOutput("total-size", String(report.headTotal));
