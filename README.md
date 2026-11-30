@@ -142,7 +142,9 @@ The visual diff opens with summary cards (total size, files changed, lines, imag
 
 The full page (cards, tabs, split view and image compare modes) needs `visual-diff: branch`. The job summary shows the same data as collapsible sections without the interactive controls.
 
-The pull request comment is shortened to fit GitHub's 65,536-character limit; when rows are left out it says so and links the full report.
+The pull request comment lists only the files that changed, and says how many unchanged files it hid. The job summary and the log list every package and file. Both drop the Minified and Gzipped columns when no listed file has a minified or gzipped copy.
+
+The comment is also shortened to fit GitHub's 65,536-character limit; when rows are left out it says so and links the full report.
 
 ### `visual-diff: auto` (default)
 

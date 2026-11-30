@@ -78,13 +78,17 @@ export async function run({ core, context, getOctokit, env = process.env }) {
 	const changes = await collectChanges({ headMap, baseMap, headRoot: inputs.headPath, baseRoot: inputs.basePath, renames, ignorePatterns: inputs.ignorePatterns, extensions: inputs.extensions, maxDiffSize: inputs.maxDiffSize, maxDiffLines: inputs.maxDiffLines, diffs: visual, core });
 
 	const reportOptions = { headMap, baseMap, hasBase, changed: changes.changed, rootPath: inputs.headPath, buildDir: inputs.buildDir, mainFile: inputs.mainFile, readPackageJson: inputs.readPackageJson, extensions: inputs.extensions, core };
+	// The comment lists only changed rows; the log and the job summary list everything.
 	const report = buildReport(reportOptions);
+	const fullReport = buildReport({ ...reportOptions, full: true });
 	const shortened = new Map();
-	/** The report, shortened to `limit` characters when it would be longer, built once per limit. */
-	const reportWithin = (limit) => {
-		if (report.text.length <= limit) return report;
-		if (!shortened.has(limit)) shortened.set(limit, buildReport({ ...reportOptions, maxLength: limit }));
-		return shortened.get(limit);
+	/** The report (or the full one), shortened to `limit` characters when it would be longer, built once per limit. */
+	const reportWithin = (limit, full = false) => {
+		const whole = full ? fullReport : report;
+		if (whole.text.length <= limit) return whole;
+		const key = `${full}:${limit}`;
+		if (!shortened.has(key)) shortened.set(key, buildReport({ ...reportOptions, full, maxLength: limit }));
+		return shortened.get(key);
 	};
 
 	let link;
@@ -111,7 +115,7 @@ export async function run({ core, context, getOctokit, env = process.env }) {
 		}
 
 		// GitHub caps a job summary at 1 MiB, so shorten the size tables first and give the diffs what's left.
-		const summaryReport = reportWithin(SUMMARY_BUDGET / 2);
+		const summaryReport = reportWithin(SUMMARY_BUDGET / 2, true);
 		summaryMarkdown = renderSummaryMarkdown({ rows, hasBase, changes, budget: Math.max(0, SUMMARY_BUDGET - Buffer.byteLength(summaryReport.text)), reportUrl: link });
 		link ??= runUrl(env);
 	}
@@ -119,7 +123,9 @@ export async function run({ core, context, getOctokit, env = process.env }) {
 	const marker = commentMarker(inputs.commentHeader);
 	const stats = visual ? renderStats({ stats: changes.stats, imageCount: changes.images.length }) : "";
 	const commentReport = reportWithin(COMMENT_LIMIT - COMMENT_RESERVE);
-	const omittedNote = commentReport.omitted.files > 0 ? `<em>Some rows were left out to fit GitHub's comment limit.${link ? ` See the [full report](${link}).` : ""}</em>` : "";
+	const summaryUrl = env.GITHUB_STEP_SUMMARY ? runUrl(env) : undefined;
+	const notes = [commentReport.omitted.files > 0 ? `Some rows were left out to fit GitHub's comment limit.${link ? ` See the [full report](${link}).` : ""}` : "", commentReport.hidden > 0 ? `${commentReport.hidden} unchanged ${commentReport.hidden === 1 ? "file is" : "files are"} hidden.${summaryUrl ? ` See every file in the [job summary](${summaryUrl}).` : ""}` : ""].filter(Boolean);
+	const omittedNote = notes.length > 0 ? `<em>${notes.join(" ")}</em>` : "";
 	// Link the details only when there are some: the published page, or else the run's job summary.
 	const linkLine = !link || (hasBase && !report.hasChanged) ? "" : published ? `📊 [View the visual diff](${link})` : `📝 [Size and line diffs in the job summary](${link})`;
 	const commentStats = [stats, linkLine].filter(Boolean).join("<br/>\n");
@@ -140,12 +146,12 @@ export async function run({ core, context, getOctokit, env = process.env }) {
 	}
 
 	core.startGroup(inputs.commentHeader);
-	core.info(report.text);
+	core.info(fullReport.text);
 	core.endGroup();
 
 	// The step summary file only exists on a runner; skip silently elsewhere.
 	if (env.GITHUB_STEP_SUMMARY) {
-		const summaryReport = reportWithin(SUMMARY_BUDGET / 2);
+		const summaryReport = reportWithin(SUMMARY_BUDGET / 2, true);
 		await core.summary.addRaw([inputs.commentHeader, "", ...(stats ? [stats, ""] : []), summaryReport.text, "", summaryMarkdown].join("\n"), true).write();
 	}
 

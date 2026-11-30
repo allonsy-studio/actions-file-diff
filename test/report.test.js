@@ -380,6 +380,59 @@ describe("buildReport", () => {
 	});
 });
 
+describe("buildReport row lists", () => {
+	const head = new Map([
+		["packages/foo/dist/index.js", 100],
+		["packages/foo/dist/other.js", 40],
+		["packages/bar/dist/index.js", 70],
+	]);
+	const base = new Map([...head, ["packages/foo/dist/index.js", 90]]);
+
+	it("lists only changed rows, and counts the hidden ones", () => {
+		const report = buildReport({ headMap: head, baseMap: base });
+		const text = report.markdown.join("\n");
+		expect(text).toContain("index.js");
+		expect(text).not.toContain("other.js");
+		expect(tableRows(report.summary).map((row) => row[0])).toEqual(["Package", "-", "foo"]);
+		expect(report.hidden).toBe(1);
+	});
+
+	it("lists every package and file when full", () => {
+		const report = buildReport({ headMap: head, baseMap: base, full: true });
+		expect(report.markdown.join("\n")).toContain("other.js");
+		expect(tableRows(report.summary).map((row) => row[0])).toEqual(["Package", "-", "bar", "foo"]);
+		expect(report.hidden).toBe(0);
+		expect(report.sections.map((s) => s.name)).toEqual(["foo"]);
+		expect(report.hasChanged).toBe(true);
+	});
+
+	it("lists every file when full, even with no change", () => {
+		const report = buildReport({ headMap: head, baseMap: new Map(head), full: true });
+		expect(report.hasChanged).toBe(false);
+		expect(report.text).toContain("🎉 No changes detected in any packages");
+		expect(report.markdown.join("\n")).toContain("other.js");
+	});
+
+	it("counts a row as changed when only its minified sibling changed", () => {
+		const withMin = new Map([...head, ["packages/foo/dist/other.min.js", 20]]);
+		const report = buildReport({ headMap: withMin, baseMap: new Map(withMin), changed: new Set(["packages/foo/dist/other.min.js"]) });
+		expect(report.markdown.join("\n")).toContain("other.js");
+		expect(report.markdown.join("\n")).not.toContain("index.js");
+	});
+
+	it("drops the Minified and Gzipped columns when no listed row has them", () => {
+		const report = buildReport({ headMap: head, baseMap: base });
+		expect(tables(report.markdown)[0][0].map((cell) => cell.trim())).toEqual(["Filename", "Head", "Compared to base"]);
+		expect(tableRows(report.summary)[0]).toEqual(["Package", "Size", "Δ"]);
+	});
+
+	it("keeps only the sibling column some row uses", () => {
+		const withMin = new Map([...head, ["packages/foo/dist/index.min.js", 60]]);
+		const report = buildReport({ headMap: withMin, baseMap: new Map([...withMin, ["packages/foo/dist/index.js", 90]]) });
+		expect(tables(report.markdown)[0][0].map((cell) => cell.trim())).toEqual(["Filename", "Head", "Minified", "Compared to base"]);
+	});
+});
+
 describe("fitRows", () => {
 	it("keeps rows while they fit the budget", () => {
 		const rows = [["aaaa"], ["bbbb"], ["cccc"]];

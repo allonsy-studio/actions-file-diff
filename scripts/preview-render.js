@@ -41,6 +41,7 @@ async function writeVariant({ outDir, head, base, title, live }) {
 	const { baseMap, renames } = hasBase ? matchRenames({ headMap, baseMap: measured, headRoot: head, baseRoot: base }) : { baseMap: measured, renames: new Map() };
 
 	const report = buildReport({ headMap, baseMap, hasBase, rootPath: head, core: quiet });
+	const fullReport = buildReport({ headMap, baseMap, hasBase, rootPath: head, full: true, core: quiet });
 	// A budget the largest sample file exceeds, so the preview also shows a diff that was left out.
 	const changes = await collectChanges({ headMap, baseMap, headRoot: head, baseRoot: base, renames, maxDiffLines: 2500, core: quiet });
 	const rows = sizeRows(report.sections);
@@ -55,7 +56,7 @@ async function writeVariant({ outDir, head, base, title, live }) {
 
 	const stats = renderStats({ stats: changes.stats, imageCount: changes.images.length });
 	writeFileSync(join(outDir, "comment.md"), ["## File metrics", "", `${stats}<br/>`, "📊 [View the visual diff](./)", "", report.text].join("\n"));
-	writeFileSync(join(outDir, "summary.md"), ["## File metrics", "", stats, "", report.text, "", renderSummaryMarkdown({ rows, hasBase, changes })].join("\n"));
+	writeFileSync(join(outDir, "summary.md"), ["## File metrics", "", stats, "", fullReport.text, "", renderSummaryMarkdown({ rows, hasBase, changes })].join("\n"));
 }
 
 /**
