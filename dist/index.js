@@ -28599,7 +28599,7 @@ async function gitDiff({ basePath, headPath, git = "git", timeout = DIFF_TIMEOUT
     throw Object.assign(new Error(reason), { reason, cause: error2 });
   }
 }
-async function collectChanges({ headMap, baseMap = /* @__PURE__ */ new Map(), headRoot, baseRoot, extensions = [], maxDiffSize = DEFAULT_MAX_DIFF_SIZE, maxDiffLines = DEFAULT_MAX_DIFF_LINES, git = "git", diffTimeout = DIFF_TIMEOUT, diffTimeBudget = DIFF_TIME_BUDGET, core }) {
+async function collectChanges({ headMap, baseMap = /* @__PURE__ */ new Map(), headRoot, baseRoot, renames = /* @__PURE__ */ new Map(), extensions = [], maxDiffSize = DEFAULT_MAX_DIFF_SIZE, maxDiffLines = DEFAULT_MAX_DIFF_LINES, git = "git", diffTimeout = DIFF_TIMEOUT, diffTimeBudget = DIFF_TIME_BUDGET, core }) {
   const allowed = normalizeExtensions(extensions);
   const head = filterByExtensions(headMap, allowed);
   const base = filterByExtensions(baseMap, allowed);
@@ -28615,7 +28615,8 @@ async function collectChanges({ headMap, baseMap = /* @__PURE__ */ new Map(), he
     const status = changeStatus(headByteSize, baseByteSize);
     if (!status) return;
     const headPath = headByteSize != null ? join6(headRoot, file) : void 0;
-    const basePath = baseByteSize != null && baseRoot ? join6(baseRoot, file) : void 0;
+    const from = renames.get(file);
+    const basePath = baseByteSize != null && baseRoot ? join6(baseRoot, from ?? file) : void 0;
     let failure;
     if (status === "modified" && headByteSize === baseByteSize) {
       try {
@@ -28626,10 +28627,10 @@ async function collectChanges({ headMap, baseMap = /* @__PURE__ */ new Map(), he
     }
     stats[status]++;
     if (isImage(file)) {
-      images.push({ file, status, headByteSize, baseByteSize, headPath, basePath });
+      images.push({ file, status, headByteSize, baseByteSize, headPath, basePath, ...from ? { from } : {} });
       if (baseExtension(file) !== "svg") return;
     }
-    const change = { file, status, additions: 0, deletions: 0, hunks: [] };
+    const change = { file, status, additions: 0, deletions: 0, hunks: [], ...from ? { from } : {} };
     text.push(change);
     if (!failure) {
       try {
@@ -28784,6 +28785,110 @@ async function publishToBranch({ octokit, owner, repo, branch, dir, files, messa
   }
 }
 
+// src/renames.js
+import { readFileSync as readFileSync3 } from "node:fs";
+import { join as join7 } from "node:path";
+var DEFAULT_RENAME_THRESHOLD = 50;
+var MAX_RENAME_CANDIDATES = 200;
+var MAX_RENAME_SIZE = 1024 * 1024;
+var PLACEHOLDER = "[hash]";
+var CHUNK = 64;
+var BOUNDARY = /(?<=[\n}])/;
+function compileNamePatterns(lines = []) {
+  return lines.map((line) => String(line ?? "").trim()).filter(Boolean).map((line) => {
+    try {
+      return new RegExp(line, "g");
+    } catch (error2) {
+      throw new Error(`Invalid normalize-names pattern "${line}": ${error2.message}`, { cause: error2 });
+    }
+  });
+}
+function normalizeName(path11, patterns) {
+  return patterns.reduce((name, pattern) => name.replace(pattern, PLACEHOLDER), path11);
+}
+function chunkCounts(content) {
+  const counts = /* @__PURE__ */ new Map();
+  content.toString("latin1").split(BOUNDARY).forEach((piece) => {
+    for (let i = 0; i < piece.length; i += CHUNK) {
+      const chunk = piece.slice(i, i + CHUNK);
+      counts.set(chunk, (counts.get(chunk) ?? 0) + 1);
+    }
+  });
+  return counts;
+}
+function similarity(a, b) {
+  const larger = Math.max(a.length, b.length);
+  if (larger === 0) return 100;
+  const counts = chunkCounts(a);
+  let shared = 0;
+  chunkCounts(b).forEach((count, chunk) => {
+    shared += Math.min(count, counts.get(chunk) ?? 0) * chunk.length;
+  });
+  return Math.floor(shared / larger * 100);
+}
+function groupBy(paths, key) {
+  const groups = /* @__PURE__ */ new Map();
+  paths.forEach((path11) => {
+    const k = key(path11);
+    groups.set(k, [...groups.get(k) ?? [], path11]);
+  });
+  return groups;
+}
+function matchRenames({ headMap, baseMap, headRoot, baseRoot, normalizeNames = [], threshold = DEFAULT_RENAME_THRESHOLD, maxCandidates = MAX_RENAME_CANDIDATES, maxSize = MAX_RENAME_SIZE }) {
+  const renames = /* @__PURE__ */ new Map();
+  const onlyHead = new Set([...headMap.keys()].filter((path11) => !baseMap.has(path11)));
+  const onlyBase = new Set([...baseMap.keys()].filter((path11) => !headMap.has(path11)));
+  const pair = (head, base) => {
+    renames.set(head, base);
+    onlyHead.delete(head);
+    onlyBase.delete(base);
+  };
+  if (normalizeNames.length > 0) {
+    const heads = groupBy([...onlyHead], (path11) => normalizeName(path11, normalizeNames));
+    groupBy([...onlyBase], (path11) => normalizeName(path11, normalizeNames)).forEach((bases, name) => {
+      const matches = heads.get(name);
+      if (bases.length === 1 && matches?.length === 1 && name !== bases[0]) pair(matches[0], bases[0]);
+    });
+  }
+  if (threshold > 0 && onlyHead.size > 0 && onlyBase.size > 0) {
+    const heads = groupBy([...onlyHead], baseExtension);
+    groupBy([...onlyBase], baseExtension).forEach((bases, ext2) => {
+      const candidates = heads.get(ext2) ?? [];
+      if (candidates.length === 0 || bases.length > maxCandidates || candidates.length > maxCandidates) return;
+      const read = (root, map) => (path11) => {
+        if (map.get(path11) > maxSize) return void 0;
+        try {
+          return readFileSync3(join7(root, path11));
+        } catch {
+          return void 0;
+        }
+      };
+      const baseContent = new Map(bases.map((path11) => [path11, read(baseRoot, baseMap)(path11)]));
+      const headContent = new Map(candidates.map((path11) => [path11, read(headRoot, headMap)(path11)]));
+      const scores = [];
+      baseContent.forEach((b, base) => {
+        if (!b) return;
+        headContent.forEach((h, head) => {
+          if (!h) return;
+          const score = isBinary(b) || isBinary(h) ? b.equals(h) ? 100 : 0 : similarity(b, h);
+          if (score >= threshold) scores.push({ base, head, score });
+        });
+      });
+      scores.sort((x, y) => y.score - x.score || x.base.localeCompare(y.base) || x.head.localeCompare(y.head));
+      scores.forEach(({ base, head }) => {
+        if (onlyBase.has(base) && onlyHead.has(head)) pair(head, base);
+      });
+    });
+  }
+  if (renames.size === 0) return { baseMap, renames };
+  const remapped = new Map(baseMap);
+  renames.forEach((base, head) => {
+    remapped.delete(base);
+    remapped.set(head, baseMap.get(base));
+  });
+  return { baseMap: remapped, renames };
+}
+
 // src/inputs.js
 var VISUAL_DIFF_MODES = ["summary", "branch", "none"];
 var BRANCH_NAME = /^[A-Za-z0-9._-]+(?:\/[A-Za-z0-9._-]+)*$/;
@@ -28801,6 +28906,8 @@ function readInputs(core) {
   if (!VISUAL_DIFF_MODES.includes(visualDiff)) throw new Error(`Invalid visual-diff "${visualDiff}"; expected one of: ${VISUAL_DIFF_MODES.join(", ")}.`);
   const reportBranch = text("report-branch", DEFAULT_REPORT_BRANCH);
   if (!BRANCH_NAME.test(reportBranch) || reportBranch.includes("..") || reportBranch.endsWith(".lock") || reportBranch.endsWith(".")) throw new Error(`Invalid report-branch "${reportBranch}"; use letters, digits, ".", "_", "-" and "/" in a valid git branch name.`);
+  const renameThreshold = count("rename-threshold", DEFAULT_RENAME_THRESHOLD);
+  if (renameThreshold > 100) throw new Error(`Invalid rename-threshold "${renameThreshold}"; expected a percentage from 0 to 100.`);
   const pagesUrl = text("pages-url");
   if (pagesUrl) {
     let url;
@@ -28826,12 +28933,14 @@ function readInputs(core) {
     reportBranch,
     pagesUrl,
     maxDiffSize: count("max-diff-size", DEFAULT_MAX_DIFF_SIZE),
-    maxDiffLines: count("max-diff-lines", DEFAULT_MAX_DIFF_LINES)
+    maxDiffLines: count("max-diff-lines", DEFAULT_MAX_DIFF_LINES),
+    normalizeNames: compileNamePatterns(core.getMultilineInput("normalize-names", { trimWhitespace: true })),
+    renameThreshold
   };
 }
 
 // src/page.js
-import { readFileSync as readFileSync3 } from "node:fs";
+import { readFileSync as readFileSync4 } from "node:fs";
 
 // node_modules/diff/libesm/diff/base.js
 var Diff = class {
@@ -29324,8 +29433,8 @@ function fenceFor(content) {
   const longest = Math.max(0, ...(String(content).match(/`+/g) ?? []).map((run2) => run2.length));
   return "`".repeat(Math.max(3, longest + 1));
 }
-function unifiedDiff({ file, status, hunks }) {
-  const from = status === "added" ? "/dev/null" : `a/${file}`;
+function unifiedDiff({ file, status, hunks, from: renamedFrom }) {
+  const from = status === "added" ? "/dev/null" : `a/${renamedFrom ?? file}`;
   const to = status === "removed" ? "/dev/null" : `b/${file}`;
   const body = hunks.flatMap(({ oldStart, oldLines, newStart, newLines, lines }) => [`@@ -${oldStart},${oldLines} +${newStart},${newLines} @@`, ...lines]);
   return [`--- ${from}`, `+++ ${to}`, ...body].join("\n");
@@ -29360,7 +29469,8 @@ function renderSummaryMarkdown({ rows, hasBase, changes, budget = SUMMARY_BUDGET
   const truncated = [];
   changes.text.forEach((change) => {
     const counts = change.skipped ? "" : ` (+${change.additions} / \u2212${change.deletions})`;
-    const heading = `#### \`${change.file}\` \u2014 ${STATUS_LABEL[change.status]}${counts}`;
+    const renamed = change.from ? ` (renamed from \`${change.from}\`)` : "";
+    const heading = `#### \`${change.file}\` \u2014 ${STATUS_LABEL[change.status]}${renamed}${counts}`;
     if (change.skipped) {
       out.push(heading, "", `_Line diff skipped: ${change.skipped}._`, "");
       return;
@@ -30584,8 +30694,8 @@ function pairLines(oldTexts, newTexts) {
   if (oldTexts.length * newTexts.length > PAIR_LIMIT) {
     const pairs2 = [];
     for (let k = 0; k < Math.min(oldTexts.length, newTexts.length); k++) {
-      const { similarity, old, new: next } = score(k, k);
-      if (similarity >= PAIR_THRESHOLD) pairs2.push({ del: k, add: k, old, new: next });
+      const { similarity: similarity2, old, new: next } = score(k, k);
+      if (similarity2 >= PAIR_THRESHOLD) pairs2.push({ del: k, add: k, old, new: next });
     }
     return pairs2;
   }
@@ -30594,14 +30704,14 @@ function pairLines(oldTexts, newTexts) {
   const best = Array.from({ length: rows }, () => new Array(cols).fill(0));
   for (let i = 1; i < rows; i++) {
     for (let j = 1; j < cols; j++) {
-      const { similarity } = score(i - 1, j - 1);
-      best[i][j] = Math.max(best[i - 1][j], best[i][j - 1], similarity >= PAIR_THRESHOLD ? best[i - 1][j - 1] + similarity : 0);
+      const { similarity: similarity2 } = score(i - 1, j - 1);
+      best[i][j] = Math.max(best[i - 1][j], best[i][j - 1], similarity2 >= PAIR_THRESHOLD ? best[i - 1][j - 1] + similarity2 : 0);
     }
   }
   const pairs = [];
   for (let i = rows - 1, j = cols - 1; i > 0 && j > 0; ) {
-    const { similarity, old, new: next } = score(i - 1, j - 1);
-    if (similarity >= PAIR_THRESHOLD && best[i][j] === best[i - 1][j - 1] + similarity) {
+    const { similarity: similarity2, old, new: next } = score(i - 1, j - 1);
+    if (similarity2 >= PAIR_THRESHOLD && best[i][j] === best[i - 1][j - 1] + similarity2) {
       pairs.push({ del: i - 1, add: j - 1, old, new: next });
       i--;
       j--;
@@ -30704,6 +30814,7 @@ function renderCode({ changes }, anchors) {
     else if (c.omitted) body = `<p class="note">Diff left out because ${escapeHtml(c.omitted)}. Raise <code>max-diff-lines</code> to include it.</p>`;
     else if (c.hunks.length === 0) body = '<p class="note">No line changes.</p>';
     else body = `<div class="diff-scroll"><script type="application/json">${scriptJson(c.hunks.map(hunkData))}</script></div>`;
+    if (c.from) body = `<p class="note">Renamed from <code>${escapeHtml(c.from)}</code>.</p>${body}`;
     return `<section class="file" id="${anchors.get(c.file)}"><details${open2 ? " open" : ""}><summary><span class="chev">${ICON.chevron}</span><span class="pill ${c.status}">${c.status}</span><span class="path">${pathHtml(c.file)}</span><span class="meta">${counts(c)}</span></summary>${body}</details></section>`;
   }).join("");
   return `<div class="layout">${list}<div class="main code-main" data-view="unified">
@@ -30794,7 +30905,7 @@ function reportFiles(options) {
       ["base", image.basePath, image.baseByteSize]
     ].forEach(([side, path11, size]) => {
       if (!path11 || size > MAX_IMAGE_SIZE) return;
-      files.push({ path: `images/${side}/${image.file}`, content: readFileSync3(path11) });
+      files.push({ path: `images/${side}/${image.file}`, content: readFileSync4(path11) });
       urls[side] = `images/${side}/${encodePath(image.file)}`;
     });
     imageUrls.set(image.file, urls);
@@ -30823,8 +30934,10 @@ async function run({ core, context: context3, getOctokit: getOctokit2, env = pro
     core.info(sha ? `Removed ${dir}/ from ${inputs.reportBranch}.` : `Nothing to remove for ${dir}/ on ${inputs.reportBranch}.`);
     return;
   }
-  const [headMap, baseMap] = await Promise.all([fetchFilesAndSizes(inputs.headPath, inputs.fileGlobPattern, { core, required: true }), fetchFilesAndSizes(inputs.basePath, inputs.fileGlobPattern, { core, required: false })]);
-  const hasBase = baseMap.size > 0;
+  const [headMap, measuredBase] = await Promise.all([fetchFilesAndSizes(inputs.headPath, inputs.fileGlobPattern, { core, required: true }), fetchFilesAndSizes(inputs.basePath, inputs.fileGlobPattern, { core, required: false })]);
+  const hasBase = measuredBase.size > 0;
+  const { baseMap, renames } = hasBase ? matchRenames({ headMap, baseMap: measuredBase, headRoot: inputs.headPath, baseRoot: inputs.basePath, normalizeNames: inputs.normalizeNames, threshold: inputs.renameThreshold }) : { baseMap: measuredBase, renames: /* @__PURE__ */ new Map() };
+  if (renames.size > 0) core.info(`Matched ${renames.size} renamed file${renames.size === 1 ? "" : "s"} between base and head.`);
   const reportOptions = { headMap, baseMap, hasBase, rootPath: inputs.headPath, buildDir: inputs.buildDir, mainFile: inputs.mainFile, readPackageJson: inputs.readPackageJson, extensions: inputs.extensions, core };
   const report = buildReport(reportOptions);
   const reportWithin = (limit) => report.text.length <= limit ? report : buildReport({ ...reportOptions, maxLength: limit });
@@ -30832,7 +30945,7 @@ async function run({ core, context: context3, getOctokit: getOctokit2, env = pro
   let link;
   let summaryMarkdown = "";
   if (inputs.visualDiff !== "none") {
-    changes = await collectChanges({ headMap, baseMap, headRoot: inputs.headPath, baseRoot: inputs.basePath, extensions: inputs.extensions, maxDiffSize: inputs.maxDiffSize, maxDiffLines: inputs.maxDiffLines, core });
+    changes = await collectChanges({ headMap, baseMap, headRoot: inputs.headPath, baseRoot: inputs.basePath, renames, extensions: inputs.extensions, maxDiffSize: inputs.maxDiffSize, maxDiffLines: inputs.maxDiffLines, core });
     const rows = sizeRows(report.sections);
     const totals = { headTotal: report.headTotal, baseTotal: report.baseTotal };
     if (inputs.visualDiff === "branch") {

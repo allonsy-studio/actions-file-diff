@@ -165,6 +165,25 @@ describe("collectChanges", () => {
 
 	afterEach(() => rmSync(dir, { recursive: true, force: true }));
 
+	it("diffs a renamed file against its base path", async () => {
+		const headMap = tree(head, { "dist/new.png": "PNG2", "dist/new.css": "a\nb\n" });
+		const baseMap = new Map([
+			["dist/new.png", 4],
+			["dist/new.css", 2],
+		]);
+		tree(base, { "dist/old.png": "PNG1", "dist/old.css": "a\n" });
+		const renames = new Map([
+			["dist/new.png", "dist/old.png"],
+			["dist/new.css", "dist/old.css"],
+		]);
+
+		const { text, images, stats } = await collectChanges({ headMap, baseMap, headRoot: head, baseRoot: base, renames });
+
+		expect(text).toEqual([expect.objectContaining({ file: "dist/new.css", from: "dist/old.css", status: "modified", additions: 1, deletions: 0 })]);
+		expect(images).toEqual([expect.objectContaining({ file: "dist/new.png", from: "dist/old.png", basePath: join(base, "dist/old.png") })]);
+		expect(stats).toMatchObject({ modified: 2, added: 0, removed: 0 });
+	});
+
 	it("reports added, removed and modified files with line stats", async () => {
 		const headMap = tree(head, { "dist/a.css": "a\nb\n", "dist/new.js": "x\n", "dist/same.js": "s\n", "dist/a.min.css": "ab" });
 		const baseMap = tree(base, { "dist/a.css": "a\n", "dist/old.js": "y\nz\n", "dist/same.js": "s\n", "dist/a.min.css": "a" });

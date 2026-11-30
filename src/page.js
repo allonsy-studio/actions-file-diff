@@ -336,6 +336,7 @@ function renderCode({ changes }, anchors) {
 			else if (c.omitted) body = `<p class="note">Diff left out because ${esc(c.omitted)}. Raise <code>max-diff-lines</code> to include it.</p>`;
 			else if (c.hunks.length === 0) body = '<p class="note">No line changes.</p>';
 			else body = `<div class="diff-scroll"><script type="application/json">${scriptJson(c.hunks.map(hunkData))}</script></div>`;
+			if (c.from) body = `<p class="note">Renamed from <code>${esc(c.from)}</code>.</p>${body}`;
 
 			return `<section class="file" id="${anchors.get(c.file)}"><details${open ? " open" : ""}><summary><span class="chev">${ICON.chevron}</span><span class="pill ${c.status}">${c.status}</span><span class="path">${pathHtml(c.file)}</span><span class="meta">${counts(c)}</span></summary>${body}</details></section>`;
 		})

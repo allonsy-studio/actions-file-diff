@@ -33,6 +33,8 @@ describe("readInputs", () => {
 			pagesUrl: "",
 			maxDiffSize: 256 * 1024,
 			maxDiffLines: 20000,
+			normalizeNames: [],
+			renameThreshold: 50,
 		});
 	});
 
@@ -54,8 +56,16 @@ describe("readInputs", () => {
 		[{ "pages-url": "not a url" }, /Invalid pages-url/],
 		[{ "pages-url": "javascript:alert(1)" }, /Invalid pages-url/],
 		[{ comment: "maybe" }, /YAML 1.2/],
+		[{ "rename-threshold": "101" }, /Invalid rename-threshold "101"/],
+		[{ "normalize-names": "-[a-z]{4}\n([" }, /Invalid normalize-names pattern "\(\["/],
 	])("rejects %j", (values, message) => {
 		expect(() => readInputs(coreWith(values))).toThrow(message);
+	});
+
+	it("compiles normalize-names into global patterns and reads rename-threshold", () => {
+		const inputs = readInputs(coreWith({ "normalize-names": "-[A-Za-z0-9]{6}(?=\\.)\n\\.[a-f0-9]{8}\\.", "rename-threshold": "0" }));
+		expect(inputs.normalizeNames.map(String)).toEqual(["/-[A-Za-z0-9]{6}(?=\\.)/g", "/\\.[a-f0-9]{8}\\./g"]);
+		expect(inputs.renameThreshold).toBe(0);
 	});
 
 	it("lists the visual-diff modes", () => {
