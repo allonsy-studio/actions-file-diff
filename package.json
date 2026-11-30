@@ -21,15 +21,6 @@
 	"main": "dist/index.js",
 	"files": [
 		"dist/index.js",
-		"src/changes.js",
-		"src/index.js",
-		"src/page.js",
-		"src/publish.js",
-		"src/render.js",
-		"src/report-page.client.js",
-		"src/report-page.css",
-		"src/report.js",
-		"src/utilities.js",
 		"action.yml"
 	],
 	"scripts": {

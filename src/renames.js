@@ -21,6 +21,9 @@ export const MAX_RENAME_CANDIDATES = 200;
 /** Largest file (bytes) compared for similarity. */
 export const MAX_RENAME_SIZE = 1024 * 1024;
 
+/** Total time (ms) spent comparing contents before similarity matching stops. */
+export const RENAME_TIME_BUDGET = 30_000;
+
 /** Text that replaces each `normalize-names` match. */
 const PLACEHOLDER = "[hash]";
 
@@ -137,10 +140,14 @@ function groupBy(paths, key) {
  * @param {number} [options.threshold] Minimum similarity percent; 0 turns similarity off.
  * @param {number} [options.maxCandidates] Most files per side and extension compared.
  * @param {number} [options.maxSize] Largest file (bytes) compared.
- * @returns {{ baseMap: Map<string, number>, renames: Map<string, string> }} `baseMap` keyed by head path for paired files; `renames` maps head path → base path.
+ * @param {number} [options.timeBudget] Total comparison time (ms); pairs scored before it runs out still pair.
+ * @param {() => number} [options.now] Clock in ms.
+ * @returns {{ baseMap: Map<string, number>, renames: Map<string, string>, timedOut: boolean }} `baseMap` keyed by head path for paired files; `renames` maps head path → base path; `timedOut` when the budget ran out.
  */
-export function matchRenames({ headMap, baseMap, headRoot, baseRoot, normalizeNames = [], threshold = DEFAULT_RENAME_THRESHOLD, maxCandidates = MAX_RENAME_CANDIDATES, maxSize = MAX_RENAME_SIZE }) {
+export function matchRenames({ headMap, baseMap, headRoot, baseRoot, normalizeNames = [], threshold = DEFAULT_RENAME_THRESHOLD, maxCandidates = MAX_RENAME_CANDIDATES, maxSize = MAX_RENAME_SIZE, timeBudget = RENAME_TIME_BUDGET, now = Date.now }) {
 	const renames = new Map();
+	const deadline = now() + timeBudget;
+	let timedOut = false;
 	const onlyHead = new Set([...headMap.keys()].filter((path) => !baseMap.has(path)));
 	const onlyBase = new Set([...baseMap.keys()].filter((path) => !headMap.has(path)));
 	const pair = (head, base) => {
@@ -161,7 +168,7 @@ export function matchRenames({ headMap, baseMap, headRoot, baseRoot, normalizeNa
 		const heads = groupBy([...onlyHead], baseExtension);
 		groupBy([...onlyBase], baseExtension).forEach((bases, ext) => {
 			const candidates = heads.get(ext) ?? [];
-			if (candidates.length === 0 || bases.length > maxCandidates || candidates.length > maxCandidates) return;
+			if (timedOut || candidates.length === 0 || bases.length > maxCandidates || candidates.length > maxCandidates) return;
 
 			const read = (root, map) => (path) => {
 				if (map.get(path) > maxSize) return undefined;
@@ -179,7 +186,11 @@ export function matchRenames({ headMap, baseMap, headRoot, baseRoot, normalizeNa
 
 			const scores = [];
 			baseContent.forEach((b, base) => {
-				if (!b) return;
+				if (!b || timedOut) return;
+				if (now() > deadline) {
+					timedOut = true;
+					return;
+				}
 				headContent.forEach((h, head) => {
 					if (!h) return;
 					// Shared bytes can't exceed the smaller file, so skip pairs whose sizes rule out the threshold.
@@ -197,11 +208,11 @@ export function matchRenames({ headMap, baseMap, headRoot, baseRoot, normalizeNa
 		});
 	}
 
-	if (renames.size === 0) return { baseMap, renames };
+	if (renames.size === 0) return { baseMap, renames, timedOut };
 	const remapped = new Map(baseMap);
 	renames.forEach((base, head) => {
 		remapped.delete(base);
 		remapped.set(head, baseMap.get(base));
 	});
-	return { baseMap: remapped, renames };
+	return { baseMap: remapped, renames, timedOut };
 }

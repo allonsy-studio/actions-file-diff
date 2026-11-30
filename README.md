@@ -193,6 +193,8 @@ Bundlers often put a content hash in output filenames, so an edited file gets a 
 1. **By name**, when `normalize-names` is set. A pair needs exactly one base file and one head file with the same name after replacement.
 2. **By content**, for the rest. Files with the same extension pair when they are at least `rename-threshold` percent alike. This covers names that are entirely a hash, such as Eleventy's `bundle/9pWhpkqfvF.css`. Binary files pair only when identical.
 
+Content matching compares at most 200 files per side and extension, skips files over 1 MiB, and stops after 30 seconds with a warning. Files it didn't pair show as added and removed. `normalize-names` is faster, so use it when names follow a pattern.
+
 ```yaml
 normalize-names: |
     -[A-Za-z0-9_-]{8}(?=\.)

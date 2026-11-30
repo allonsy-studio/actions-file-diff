@@ -28791,6 +28791,7 @@ import { join as join7 } from "node:path";
 var DEFAULT_RENAME_THRESHOLD = 50;
 var MAX_RENAME_CANDIDATES = 200;
 var MAX_RENAME_SIZE = 1024 * 1024;
+var RENAME_TIME_BUDGET = 3e4;
 var PLACEHOLDER = "[hash]";
 var CHUNK = 64;
 var BOUNDARY = /(?<=[\n}])/;
@@ -28834,8 +28835,10 @@ function groupBy(paths, key) {
   });
   return groups;
 }
-function matchRenames({ headMap, baseMap, headRoot, baseRoot, normalizeNames = [], threshold = DEFAULT_RENAME_THRESHOLD, maxCandidates = MAX_RENAME_CANDIDATES, maxSize = MAX_RENAME_SIZE }) {
+function matchRenames({ headMap, baseMap, headRoot, baseRoot, normalizeNames = [], threshold = DEFAULT_RENAME_THRESHOLD, maxCandidates = MAX_RENAME_CANDIDATES, maxSize = MAX_RENAME_SIZE, timeBudget = RENAME_TIME_BUDGET, now = Date.now }) {
   const renames = /* @__PURE__ */ new Map();
+  const deadline = now() + timeBudget;
+  let timedOut = false;
   const onlyHead = new Set([...headMap.keys()].filter((path11) => !baseMap.has(path11)));
   const onlyBase = new Set([...baseMap.keys()].filter((path11) => !headMap.has(path11)));
   const pair = (head, base) => {
@@ -28854,7 +28857,7 @@ function matchRenames({ headMap, baseMap, headRoot, baseRoot, normalizeNames = [
     const heads = groupBy([...onlyHead], baseExtension);
     groupBy([...onlyBase], baseExtension).forEach((bases, ext2) => {
       const candidates = heads.get(ext2) ?? [];
-      if (candidates.length === 0 || bases.length > maxCandidates || candidates.length > maxCandidates) return;
+      if (timedOut || candidates.length === 0 || bases.length > maxCandidates || candidates.length > maxCandidates) return;
       const read = (root, map) => (path11) => {
         if (map.get(path11) > maxSize) return void 0;
         try {
@@ -28868,7 +28871,11 @@ function matchRenames({ headMap, baseMap, headRoot, baseRoot, normalizeNames = [
       const counts = new Map([...baseContent.values(), ...headContent.values()].filter((content) => content && !isBinary(content)).map((content) => [content, chunkCounts(content)]));
       const scores = [];
       baseContent.forEach((b, base) => {
-        if (!b) return;
+        if (!b || timedOut) return;
+        if (now() > deadline) {
+          timedOut = true;
+          return;
+        }
         headContent.forEach((h, head) => {
           if (!h) return;
           if (Math.min(b.length, h.length) * 100 < threshold * Math.max(b.length, h.length)) return;
@@ -28882,13 +28889,13 @@ function matchRenames({ headMap, baseMap, headRoot, baseRoot, normalizeNames = [
       });
     });
   }
-  if (renames.size === 0) return { baseMap, renames };
+  if (renames.size === 0) return { baseMap, renames, timedOut };
   const remapped = new Map(baseMap);
   renames.forEach((base, head) => {
     remapped.delete(base);
     remapped.set(head, baseMap.get(base));
   });
-  return { baseMap: remapped, renames };
+  return { baseMap: remapped, renames, timedOut };
 }
 
 // src/inputs.js
@@ -30938,7 +30945,8 @@ async function run({ core, context: context3, getOctokit: getOctokit2, env = pro
   }
   const [headMap, measuredBase] = await Promise.all([fetchFilesAndSizes(inputs.headPath, inputs.fileGlobPattern, { core, required: true }), fetchFilesAndSizes(inputs.basePath, inputs.fileGlobPattern, { core, required: false })]);
   const hasBase = measuredBase.size > 0;
-  const { baseMap, renames } = hasBase ? matchRenames({ headMap, baseMap: measuredBase, headRoot: inputs.headPath, baseRoot: inputs.basePath, normalizeNames: inputs.normalizeNames, threshold: inputs.renameThreshold }) : { baseMap: measuredBase, renames: /* @__PURE__ */ new Map() };
+  const { baseMap, renames, timedOut } = hasBase ? matchRenames({ headMap, baseMap: measuredBase, headRoot: inputs.headPath, baseRoot: inputs.basePath, normalizeNames: inputs.normalizeNames, threshold: inputs.renameThreshold }) : { baseMap: measuredBase, renames: /* @__PURE__ */ new Map(), timedOut: false };
+  if (timedOut) core.warning("Stopped matching renamed files after 30 seconds; some may show as added and removed. Add normalize-names patterns or narrow file-glob-pattern.");
   if (renames.size > 0) core.info(`Matched ${renames.size} renamed file${renames.size === 1 ? "" : "s"} between base and head.`);
   const reportOptions = { headMap, baseMap, hasBase, rootPath: inputs.headPath, buildDir: inputs.buildDir, mainFile: inputs.mainFile, readPackageJson: inputs.readPackageJson, extensions: inputs.extensions, core };
   const report = buildReport(reportOptions);

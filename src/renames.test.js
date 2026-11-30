@@ -102,6 +102,15 @@ describe("matchRenames", () => {
 		expect(match({ "a.css": lines(0, 10) }, { "b.css": lines(0, 10) }, { maxSize: 10 }).renames.size).toBe(0);
 	});
 
+	it("stops comparing when the time budget runs out, keeping pairs already scored", () => {
+		let t = 0;
+		const now = () => (t += 10);
+		const { renames, timedOut } = match({ "a/new1.css": lines(0, 10), "a/new2.css": lines(20, 30) }, { "a/old1.css": lines(0, 10), "a/old2.css": lines(20, 30) }, { timeBudget: 15, now });
+		expect(timedOut).toBe(true);
+		expect([...renames]).toEqual([["a/new1.css", "a/old1.css"]]);
+		expect(match({ "a.css": lines(0, 10) }, { "b.css": lines(0, 10) }).timedOut).toBe(false);
+	});
+
 	it("skips files it can't read", () => {
 		const headMap = tree(head, { "a.css": lines(0, 10) });
 		const baseMap = new Map([["gone.css", 100]]);
