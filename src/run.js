@@ -77,6 +77,7 @@ export async function run({ core, context, getOctokit, env = process.env }) {
 	};
 
 	let link;
+	let published = false;
 	let summaryMarkdown = "";
 
 	if (visual) {
@@ -90,6 +91,7 @@ export async function run({ core, context, getOctokit, env = process.env }) {
 				const files = reportFiles({ title: inputs.commentHeader.replace(/^#+\s*/, "") || "File metrics", rows, hasBase, changes, totals, context: `${where} @ ${(pullRequest?.head?.sha ?? context.sha ?? "").slice(0, 7)}` });
 				await publishToBranch({ octokit: octokit(), owner, repo, branch: inputs.reportBranch, dir, files, message: `chore: file diff report for ${pullRequest ? `#${pullRequest.number}` : dir}` });
 				link = await reportUrl({ octokit: octokit(), owner, repo, dir, pagesUrl: inputs.pagesUrl });
+				published = true;
 				core.info(`Published the visual diff to ${inputs.reportBranch}/${dir}/ (${link}).`);
 			} catch (error) {
 				// Fork PRs get a read-only token; fall back to the job summary.
@@ -107,7 +109,9 @@ export async function run({ core, context, getOctokit, env = process.env }) {
 	const stats = visual ? renderStats({ stats: changes.stats, imageCount: changes.images.length }) : "";
 	const commentReport = reportWithin(COMMENT_LIMIT - COMMENT_RESERVE);
 	const omittedNote = commentReport.omitted.files > 0 ? `<em>Some rows were left out to fit GitHub's comment limit.${link ? ` See the [full report](${link}).` : ""}</em>` : "";
-	const commentStats = [stats, link ? `📊 [View the visual diff](${link})` : ""].filter(Boolean).join("<br/>\n");
+	// Link the details only when there are some: the published page, or else the run's job summary.
+	const linkLine = !link || (hasBase && !report.hasChanged) ? "" : published ? `📊 [View the visual diff](${link})` : `📝 [Size and line diffs in the job summary](${link})`;
+	const commentStats = [stats, linkLine].filter(Boolean).join("<br/>\n");
 	const content = [marker, inputs.commentHeader, "", ...(commentStats ? [commentStats, ""] : []), commentReport.text, ...(omittedNote ? ["", omittedNote] : [])].join("\n");
 
 	if (inputs.comment) {

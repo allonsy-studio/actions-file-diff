@@ -31003,6 +31003,7 @@ async function run({ core, context: context3, getOctokit: getOctokit2, env = pro
     return shortened.get(limit);
   };
   let link;
+  let published = false;
   let summaryMarkdown = "";
   if (visual) {
     const rows = sizeRows(report.sections);
@@ -31014,6 +31015,7 @@ async function run({ core, context: context3, getOctokit: getOctokit2, env = pro
         const files = reportFiles({ title: inputs.commentHeader.replace(/^#+\s*/, "") || "File metrics", rows, hasBase, changes, totals, context: `${where} @ ${(pullRequest?.head?.sha ?? context3.sha ?? "").slice(0, 7)}` });
         await publishToBranch({ octokit: octokit(), owner, repo, branch: inputs.reportBranch, dir, files, message: `chore: file diff report for ${pullRequest ? `#${pullRequest.number}` : dir}` });
         link = await reportUrl({ octokit: octokit(), owner, repo, dir, pagesUrl: inputs.pagesUrl });
+        published = true;
         core.info(`Published the visual diff to ${inputs.reportBranch}/${dir}/ (${link}).`);
       } catch (error2) {
         core.warning(`Unable to publish the visual diff to "${inputs.reportBranch}" (${error2.message}). Falling back to the job summary; the token needs contents: write.`);
@@ -31027,7 +31029,8 @@ async function run({ core, context: context3, getOctokit: getOctokit2, env = pro
   const stats = visual ? renderStats({ stats: changes.stats, imageCount: changes.images.length }) : "";
   const commentReport = reportWithin(COMMENT_LIMIT - COMMENT_RESERVE);
   const omittedNote = commentReport.omitted.files > 0 ? `<em>Some rows were left out to fit GitHub's comment limit.${link ? ` See the [full report](${link}).` : ""}</em>` : "";
-  const commentStats = [stats, link ? `\u{1F4CA} [View the visual diff](${link})` : ""].filter(Boolean).join("<br/>\n");
+  const linkLine = !link || hasBase && !report.hasChanged ? "" : published ? `\u{1F4CA} [View the visual diff](${link})` : `\u{1F4DD} [Size and line diffs in the job summary](${link})`;
+  const commentStats = [stats, linkLine].filter(Boolean).join("<br/>\n");
   const content = [marker, inputs.commentHeader, "", ...commentStats ? [commentStats, ""] : [], commentReport.text, ...omittedNote ? ["", omittedNote] : []].join("\n");
   if (inputs.comment) {
     if (!pullRequest) core.info("Not running on a pull request; skipping the comment.");

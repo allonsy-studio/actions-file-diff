@@ -99,6 +99,17 @@ describe("run", () => {
 		expect(fake.comments).toEqual([]);
 	});
 
+	it("links the job summary in summary mode, and drops the link when nothing changed", async () => {
+		const env = { GITHUB_REPOSITORY: "o/r", GITHUB_RUN_ID: "9" };
+		await go(inputs(), { env });
+		expect(fake.comments[0].body).toContain("📝 [Size and line diffs in the job summary](https://github.com/o/r/actions/runs/9)");
+
+		put(head, { "packages/foo/dist/index.css": "a\n" });
+		await go(inputs(), { env });
+		expect(fake.comments[0].body).not.toContain("](https://github.com/o/r/actions/runs/9)");
+		expect(fake.comments[0].body).toContain("**Changed files**: none");
+	});
+
 	it("reports a same-size content change as changed", async () => {
 		put(head, { "packages/foo/dist/index.css": "b\n" });
 		const state = await go(inputs({ "visual-diff": "none", comment: "false" }));
