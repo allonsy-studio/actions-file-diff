@@ -157,6 +157,16 @@ describe("run", () => {
 		expect(state.outputs["report-url"]).toBe("");
 	});
 
+	it("pairs content-hashed files so they compare as modified", async () => {
+		const css = Array.from({ length: 20 }, (_, i) => `.r${i} { color: red; }`).join("\n");
+		put(head, { "packages/foo/dist/bundle/NEWhash.css": `${css}\n.added {}` });
+		put(base, { "packages/foo/dist/bundle/OLDhash.css": css });
+		const state = await go(inputs({ comment: "false" }), { env: { GITHUB_STEP_SUMMARY: "set" } });
+		expect(state.info).toContain("Matched 1 renamed file between base and head.");
+		expect(state.summary).toContain("(renamed from `packages/foo/dist/bundle/OLDhash.css`)");
+		expect(state.summary).not.toContain("🆕");
+	});
+
 	it("turns the visual diff off", async () => {
 		const state = await go(inputs({ "visual-diff": "none" }));
 		expect(fake.comments[0].body).not.toContain("View the visual diff");

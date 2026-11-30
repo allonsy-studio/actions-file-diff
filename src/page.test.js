@@ -120,6 +120,18 @@ describe("renderHtml", () => {
 		expect(html).toContain("<noscript>");
 	});
 
+	it("notes the base path of a renamed file", () => {
+		const html = renderHtml({ title: "Report", rows, hasBase: true, changes: { stats, text: [change("bundle/new.css", { from: "bundle/<old>.css" })], images: [] }, totals });
+		expect(html).toContain("Renamed from <code>bundle/&lt;old&gt;.css</code>.");
+		expect(html).toContain('<span class="pill renamed" title="Renamed from bundle/&lt;old&gt;.css">renamed</span>');
+	});
+
+	it("marks a renamed image in its header", () => {
+		const images = [{ file: "img/new.png", status: "modified", headByteSize: 2, baseByteSize: 1, from: "img/old.png" }];
+		const html = renderHtml({ title: "Report", rows, hasBase: true, changes: { ...changes, images }, totals });
+		expect(html).toMatch(/<header class="image-head"><span class="pill modified">modified<\/span><span class="pill renamed" title="Renamed from img\/old.png">renamed<\/span>/);
+	});
+
 	it("links overview rows to their own diff by exact path", () => {
 		// `index.js` is unchanged; only `sub/index.js` has a diff. The suffix match used to link both to it.
 		const exact = [row("index.js", { path: "packages/foo/dist/index.js", headByteSize: 5, baseByteSize: 5 }), row("sub/index.js", { path: "packages/foo/dist/sub/index.js" })];

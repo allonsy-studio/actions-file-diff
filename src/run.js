@@ -12,6 +12,7 @@ import { readInputs } from "./inputs.js";
 import { reportFiles } from "./page.js";
 import { publishToBranch, reportDir, reportUrl } from "./publish.js";
 import { renderStats, renderSummaryMarkdown, sizeRows, SUMMARY_BUDGET } from "./render.js";
+import { matchRenames } from "./renames.js";
 import { buildReport, commentMarker } from "./report.js";
 import { fetchFilesAndSizes } from "./utilities.js";
 
@@ -56,8 +57,13 @@ export async function run({ core, context, getOctokit, env = process.env }) {
 		return;
 	}
 
-	const [headMap, baseMap] = await Promise.all([fetchFilesAndSizes(inputs.headPath, inputs.fileGlobPattern, { core, required: true }), fetchFilesAndSizes(inputs.basePath, inputs.fileGlobPattern, { core, required: false })]);
-	const hasBase = baseMap.size > 0;
+	const [headMap, measuredBase] = await Promise.all([fetchFilesAndSizes(inputs.headPath, inputs.fileGlobPattern, { core, required: true }), fetchFilesAndSizes(inputs.basePath, inputs.fileGlobPattern, { core, required: false })]);
+	const hasBase = measuredBase.size > 0;
+
+	// Pair renamed and content-hashed files so they compare as modified, not removed and added.
+	const { baseMap, renames, timedOut } = hasBase ? matchRenames({ headMap, baseMap: measuredBase, headRoot: inputs.headPath, baseRoot: inputs.basePath, normalizeNames: inputs.normalizeNames, threshold: inputs.renameThreshold }) : { baseMap: measuredBase, renames: new Map(), timedOut: false };
+	if (timedOut) core.warning("Stopped matching renamed files after 30 seconds; some may show as added and removed. Add normalize-names patterns or narrow file-glob-pattern.");
+	if (renames.size > 0) core.info(`Matched ${renames.size} renamed file${renames.size === 1 ? "" : "s"} between base and head.`);
 
 	const reportOptions = { headMap, baseMap, hasBase, rootPath: inputs.headPath, buildDir: inputs.buildDir, mainFile: inputs.mainFile, readPackageJson: inputs.readPackageJson, extensions: inputs.extensions, core };
 	const report = buildReport(reportOptions);
@@ -69,7 +75,7 @@ export async function run({ core, context, getOctokit, env = process.env }) {
 	let summaryMarkdown = "";
 
 	if (inputs.visualDiff !== "none") {
-		changes = await collectChanges({ headMap, baseMap, headRoot: inputs.headPath, baseRoot: inputs.basePath, extensions: inputs.extensions, maxDiffSize: inputs.maxDiffSize, maxDiffLines: inputs.maxDiffLines, core });
+		changes = await collectChanges({ headMap, baseMap, headRoot: inputs.headPath, baseRoot: inputs.basePath, renames, extensions: inputs.extensions, maxDiffSize: inputs.maxDiffSize, maxDiffLines: inputs.maxDiffLines, core });
 		const rows = sizeRows(report.sections);
 		const totals = { headTotal: report.headTotal, baseTotal: report.baseTotal };
 
