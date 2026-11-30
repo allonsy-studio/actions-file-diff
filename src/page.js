@@ -305,6 +305,13 @@ function renderFileList(items, label, buttons = false) {
 	return `<nav class="filelist" aria-label="${esc(label)}"><ul>${entries.join("")}</ul></nav>`;
 }
 
+/**
+ * A "renamed" pill naming the base path, or nothing.
+ * @param {string} [from]
+ * @returns {string}
+ */
+const renamedPill = (from) => (from ? `<span class="pill renamed" title="Renamed from ${esc(from)}">renamed</span>` : "");
+
 /** Diff lines shown open on load, so small diffs are visible without a click. */
 const OPEN_LINES = 800;
 
@@ -338,7 +345,7 @@ function renderCode({ changes }, anchors) {
 			else body = `<div class="diff-scroll"><script type="application/json">${scriptJson(c.hunks.map(hunkData))}</script></div>`;
 			if (c.from) body = `<p class="note">Renamed from <code>${esc(c.from)}</code>.</p>${body}`;
 
-			return `<section class="file" id="${anchors.get(c.file)}"><details${open ? " open" : ""}><summary><span class="chev">${ICON.chevron}</span><span class="pill ${c.status}">${c.status}</span><span class="path">${pathHtml(c.file)}</span><span class="meta">${counts(c)}</span></summary>${body}</details></section>`;
+			return `<section class="file" id="${anchors.get(c.file)}"><details${open ? " open" : ""}><summary><span class="chev">${ICON.chevron}</span><span class="pill ${c.status}">${c.status}</span>${renamedPill(c.from)}<span class="path">${pathHtml(c.file)}</span><span class="meta">${counts(c)}</span></summary>${body}</details></section>`;
 		})
 		.join("");
 
@@ -370,10 +377,10 @@ function renderVisual({ changes, imageUrls = new Map() }) {
 	const figure = (side, url) => (url ? `<figure class="layer ${side}"><img src="${esc(url)}" alt="${side === "base" ? "Base" : "Head"} version" decoding="async" data-side="${side}"><figcaption>${side === "base" ? "Base" : "Head"}</figcaption></figure>` : `<figure class="layer ${side} missing"><figcaption>${side === "base" ? "Base" : "Head"}: not available</figcaption></figure>`);
 
 	const viewers = items
-		.map(({ id, file, status, urls, baseByteSize, headByteSize }, i) => {
+		.map(({ id, file, status, from, urls, baseByteSize, headByteSize }, i) => {
 			const single = !(urls.base && urls.head);
 			return `<section class="image-item" id="${id}"${i ? " hidden" : ""}${single ? " data-single" : ""} aria-label="${esc(file)}">
-<header class="image-head"><span class="pill ${status}">${status}</span><span class="path">${pathHtml(file)}</span><span class="meta">${esc(bytesToSize(baseByteSize))} → ${esc(bytesToSize(headByteSize))} ${deltaHtml(headByteSize, baseByteSize)}</span><span class="meta dims"><span data-dims="base"></span><span data-dims="head"></span></span></header>
+<header class="image-head"><span class="pill ${status}">${status}</span>${renamedPill(from)}<span class="path">${pathHtml(file)}</span><span class="meta">${esc(bytesToSize(baseByteSize))} → ${esc(bytesToSize(headByteSize))} ${deltaHtml(headByteSize, baseByteSize)}</span><span class="meta dims"><span data-dims="base"></span><span data-dims="head"></span></span></header>
 <div class="stage"><div class="layers">${figure("base", urls.base)}${figure("head", urls.head)}<span class="divider" aria-hidden="true"></span><span class="tag tag-base" aria-hidden="true">Base</span><span class="tag tag-head" aria-hidden="true">Head</span></div></div>
 ${single ? `<p class="note">${status === "added" ? "New image: there's no base version to compare." : status === "removed" ? "Removed image: there's no head version to compare." : "Only one version could be included."}</p>` : ""}
 </section>`;

@@ -223,6 +223,11 @@ kbd {
 	color: var(--mod);
 }
 
+.pill.renamed {
+	background: var(--surface-2);
+	color: var(--muted);
+}
+
 .ratio {
 	display: block;
 	block-size: 6px;

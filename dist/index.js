@@ -29739,6 +29739,11 @@ kbd {
 	color: var(--mod);
 }
 
+.pill.renamed {
+	background: var(--surface-2);
+	color: var(--muted);
+}
+
 .ratio {
 	display: block;
 	block-size: 6px;
@@ -30805,6 +30810,7 @@ function renderFileList(items, label, buttons = false) {
   });
   return `<nav class="filelist" aria-label="${escapeHtml(label)}"><ul>${entries.join("")}</ul></nav>`;
 }
+var renamedPill = (from) => from ? `<span class="pill renamed" title="Renamed from ${escapeHtml(from)}">renamed</span>` : "";
 var OPEN_LINES = 800;
 function renderCode({ changes }, anchors) {
   if (changes.text.length === 0) return '<p class="empty-state">No text changes.</p>';
@@ -30824,7 +30830,7 @@ function renderCode({ changes }, anchors) {
     else if (c.hunks.length === 0) body = '<p class="note">No line changes.</p>';
     else body = `<div class="diff-scroll"><script type="application/json">${scriptJson(c.hunks.map(hunkData))}</script></div>`;
     if (c.from) body = `<p class="note">Renamed from <code>${escapeHtml(c.from)}</code>.</p>${body}`;
-    return `<section class="file" id="${anchors.get(c.file)}"><details${open2 ? " open" : ""}><summary><span class="chev">${ICON.chevron}</span><span class="pill ${c.status}">${c.status}</span><span class="path">${pathHtml(c.file)}</span><span class="meta">${counts(c)}</span></summary>${body}</details></section>`;
+    return `<section class="file" id="${anchors.get(c.file)}"><details${open2 ? " open" : ""}><summary><span class="chev">${ICON.chevron}</span><span class="pill ${c.status}">${c.status}</span>${renamedPill(c.from)}<span class="path">${pathHtml(c.file)}</span><span class="meta">${counts(c)}</span></summary>${body}</details></section>`;
   }).join("");
   return `<div class="layout">${list}<div class="main code-main" data-view="unified">
 <div class="toolbar" role="toolbar" aria-label="Diff options">
@@ -30844,10 +30850,10 @@ function renderVisual({ changes, imageUrls = /* @__PURE__ */ new Map() }) {
     true
   );
   const figure = (side, url) => url ? `<figure class="layer ${side}"><img src="${escapeHtml(url)}" alt="${side === "base" ? "Base" : "Head"} version" decoding="async" data-side="${side}"><figcaption>${side === "base" ? "Base" : "Head"}</figcaption></figure>` : `<figure class="layer ${side} missing"><figcaption>${side === "base" ? "Base" : "Head"}: not available</figcaption></figure>`;
-  const viewers = items.map(({ id, file, status, urls, baseByteSize, headByteSize }, i) => {
+  const viewers = items.map(({ id, file, status, from, urls, baseByteSize, headByteSize }, i) => {
     const single = !(urls.base && urls.head);
     return `<section class="image-item" id="${id}"${i ? " hidden" : ""}${single ? " data-single" : ""} aria-label="${escapeHtml(file)}">
-<header class="image-head"><span class="pill ${status}">${status}</span><span class="path">${pathHtml(file)}</span><span class="meta">${escapeHtml(bytesToSize(baseByteSize))} \u2192 ${escapeHtml(bytesToSize(headByteSize))} ${deltaHtml(headByteSize, baseByteSize)}</span><span class="meta dims"><span data-dims="base"></span><span data-dims="head"></span></span></header>
+<header class="image-head"><span class="pill ${status}">${status}</span>${renamedPill(from)}<span class="path">${pathHtml(file)}</span><span class="meta">${escapeHtml(bytesToSize(baseByteSize))} \u2192 ${escapeHtml(bytesToSize(headByteSize))} ${deltaHtml(headByteSize, baseByteSize)}</span><span class="meta dims"><span data-dims="base"></span><span data-dims="head"></span></span></header>
 <div class="stage"><div class="layers">${figure("base", urls.base)}${figure("head", urls.head)}<span class="divider" aria-hidden="true"></span><span class="tag tag-base" aria-hidden="true">Base</span><span class="tag tag-head" aria-hidden="true">Head</span></div></div>
 ${single ? `<p class="note">${status === "added" ? "New image: there's no base version to compare." : status === "removed" ? "Removed image: there's no head version to compare." : "Only one version could be included."}</p>` : ""}
 </section>`;
