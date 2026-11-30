@@ -1,4 +1,9 @@
 /**
+ * SPDX-License-Identifier: MPL-2.0
+ * Copyright 2025 Allons-y Studio
+ */
+
+/**
  * Renders the preview fixture through the same pipeline as the action.
  * Bundled by scripts/preview.js (esbuild loads the stylesheet as text).
  * @module
@@ -16,7 +21,7 @@ import { fetchFilesAndSizes } from "../src/utilities.js";
 const quiet = { info() {}, warning() {}, startGroup() {}, endGroup() {} };
 
 /** Injected into preview pages: variant links, plus live reload when served. */
-const toolbar = (live) => `<nav style="position:fixed;bottom:12px;right:12px;display:flex;gap:8px;padding:6px 10px;border:1px solid var(--line);border-radius:6px;background:var(--bg);font-size:12px">Preview: <a href="../base/">base</a><a href="../no-base/">no base</a><a href="comment.md">comment.md</a><a href="summary.md">summary.md</a></nav>` + (live ? `<script>new EventSource("/__reload").onmessage = () => location.reload();</script>` : "");
+const toolbar = (live) => `<nav style="position:fixed;bottom:12px;right:12px;display:flex;gap:8px;padding:6px 10px;border:1px solid var(--line);border-radius:6px;background:var(--bg);font-size:12px">Preview: <a href="../base/">base</a><a href="../no-base/">no base</a><a href="comment.md">comment.md</a><a href="summary.md">summary.md</a></nav>${live ? "<script>new EventSource(\"/__reload\").onmessage = () => location.reload();</script>" : ""}`;
 
 /**
  * Writes one report variant to `outDir`.

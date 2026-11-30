@@ -1,6 +1,10 @@
 {
-  "$schema": "https://unpkg.com/@allons-y/opx/schema/config.json",
-  "release": true,
-  "test": false,
-  "version": 1
+	"$schema": "https://unpkg.com/@allons-y/opx/schema/config.json",
+	"version": 1,
+	"lint": {
+		"js": "./eslint.config.js",
+		"json": "./eslint.config.js",
+		"md": "./eslint.config.js"
+	},
+	"release": true
 }

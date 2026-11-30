@@ -1,4 +1,10 @@
-import { readInputs, VISUAL_DIFF_MODES } from "./inputs.js";
+/**
+ * SPDX-License-Identifier: MPL-2.0
+ * Copyright 2025 Allons-y Studio
+ */
+
+import { describe, expect, it } from "vitest";
+import { readInputs, VISUAL_DIFF_MODES } from "../src/inputs.js";
 
 /** A stand-in for `@actions/core` reading from a plain object. */
 const coreWith = (values = {}) => ({

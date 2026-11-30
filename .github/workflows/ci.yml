@@ -1,11 +1,13 @@
-name: Testing
+name: CI
 
 on:
+    pull_request:
     push:
         branches: [main]
-    pull_request:
-        types: [opened, synchronize, reopened]
     merge_group:
+
+permissions:
+    contents: read
 
 jobs:
     test:
@@ -36,6 +38,12 @@ jobs:
             - name: Install dependencies
               run: yarn install --immutable
 
+            - name: Lint
+              run: yarn lint
+
+            - name: Build
+              run: yarn build
+
             - name: Test
               if: matrix.node != 26
               run: yarn test
@@ -53,7 +61,7 @@ jobs:
                       coverage/coverage*.json
 
             - name: Coverage summary
-              if: matrix.node == 26
+              if: matrix.node == 26 && github.event_name == 'pull_request'
               uses: irongut/CodeCoverageSummary@51cc3a756ddcd398d447c044c02cb6aa83fdae95 # v1.3.0
               with:
                   filename: coverage/cobertura-coverage.xml
@@ -61,14 +69,14 @@ jobs:
                   output: "both"
 
             - name: Add coverage PR comment
-              if: matrix.node == 26
+              if: matrix.node == 26 && github.event_name == 'pull_request'
               uses: marocchino/sticky-pull-request-comment@0ea0beb66eb9baf113663a64ec522f60e49231c0 # v3.0.4
               with:
                   recreate: true
                   path: code-coverage-results.md
 
             - name: Write to job summary
-              if: always() && matrix.node == 26
+              if: always() && matrix.node == 26 && github.event_name == 'pull_request'
               run: cat code-coverage-results.md >> $GITHUB_STEP_SUMMARY
 
     browser:

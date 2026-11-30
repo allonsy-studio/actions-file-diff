@@ -1,9 +1,14 @@
-import { jest } from "@jest/globals";
+/**
+ * SPDX-License-Identifier: MPL-2.0
+ * Copyright 2025 Allons-y Studio
+ */
+
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { chmodSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 
-import { changeStatus, collectChanges, gitDiff, hasGit, isBinary, isBinaryFile, isImage, parseUnifiedDiff, sameContent } from "./changes.js";
+import { changeStatus, collectChanges, gitDiff, hasGit, isBinary, isBinaryFile, isImage, parseUnifiedDiff, sameContent } from "../src/changes.js";
 
 /** Writes files under a root: { "a/b.js": "content" } and returns their sizes. */
 const tree = (root, files) => {
@@ -16,7 +21,7 @@ const tree = (root, files) => {
 	return map;
 };
 
-const core = () => ({ warning: jest.fn() });
+const core = () => ({ warning: vi.fn() });
 
 describe("isBinary / isBinaryFile / isImage", () => {
 	let dir;
@@ -233,7 +238,7 @@ describe("collectChanges", () => {
 	});
 
 	it("keeps line counts but drops hunks once the diff budget is spent", async () => {
-		const lines = (tag) => Array.from({ length: 30 }, (_, i) => `${tag} ${i}`).join("\n") + "\n";
+		const lines = (tag) => `${Array.from({ length: 30 }, (_, i) => `${tag} ${i}`).join("\n")}\n`;
 		const files = { "dist/a.js": lines("head-a"), "dist/b.js": lines("head-b"), "dist/c.js": lines("head-c") };
 		const baseFiles = { "dist/a.js": lines("base-a"), "dist/b.js": lines("base-b"), "dist/c.js": lines("base-c") };
 		const headMap = tree(head, files);

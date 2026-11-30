@@ -1,6 +1,11 @@
-import { jest } from "@jest/globals";
+/**
+ * SPDX-License-Identifier: MPL-2.0
+ * Copyright 2025 Allons-y Studio
+ */
 
-import { isStickyComment, upsertComment } from "./comment.js";
+import { describe, expect, it, vi } from "vitest";
+
+import { isStickyComment, upsertComment } from "../src/comment.js";
 
 const MARKER = "<!-- actions-file-diff:file-metrics -->";
 const bot = (id, body) => ({ id, body, user: { type: "Bot" } });
@@ -12,7 +17,7 @@ function octokitWith(pages) {
 	return {
 		seen,
 		paginate: {
-			iterator: jest.fn(() =>
+			iterator: vi.fn(() =>
 				(async function* () {
 					for (const data of pages) {
 						seen.push(data);
@@ -23,9 +28,9 @@ function octokitWith(pages) {
 		},
 		rest: {
 			issues: {
-				listComments: jest.fn(),
-				updateComment: jest.fn(async () => ({})),
-				createComment: jest.fn(async () => ({ data: { id: 99 } })),
+				listComments: vi.fn(),
+				updateComment: vi.fn(async () => ({})),
+				createComment: vi.fn(async () => ({ data: { id: 99 } })),
 			},
 		},
 	};

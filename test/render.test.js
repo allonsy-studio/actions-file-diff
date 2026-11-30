@@ -1,4 +1,10 @@
-import { barScale, escapeHtml, fenceFor, renderSizeChartMarkdown, renderStats, renderSummaryMarkdown, sizeRows, textBar, unifiedDiff } from "./render.js";
+/**
+ * SPDX-License-Identifier: MPL-2.0
+ * Copyright 2025 Allons-y Studio
+ */
+
+import { describe, expect, it } from "vitest";
+import { barScale, escapeHtml, fenceFor, renderSizeChartMarkdown, renderStats, renderSummaryMarkdown, sizeRows, textBar, unifiedDiff } from "../src/render.js";
 
 const stats = { added: 1, removed: 0, modified: 1, additions: 3, deletions: 1 };
 
@@ -18,7 +24,7 @@ const rows = [
 
 describe("escapeHtml", () => {
 	it("escapes markup characters", () => {
-		expect(escapeHtml(`<a href="x">'&'</a>`)).toBe("&lt;a href=&quot;x&quot;&gt;&#39;&amp;&#39;&lt;/a&gt;");
+		expect(escapeHtml("<a href=\"x\">'&'</a>")).toBe("&lt;a href=&quot;x&quot;&gt;&#39;&amp;&#39;&lt;/a&gt;");
 	});
 });
 

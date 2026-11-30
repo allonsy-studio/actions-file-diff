@@ -1,9 +1,14 @@
-import { jest } from "@jest/globals";
+/**
+ * SPDX-License-Identifier: MPL-2.0
+ * Copyright 2025 Allons-y Studio
+ */
+
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { mkdtempSync, mkdirSync, writeFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-import { baseExtension, buildFileRow, buildReport, commentMarker, countedSize, filterByExtensions, fitRows, groupByPackage, isReportedFile, normalizeExtensions, printChange, printPercentChange, resolveMainFile, splitPath, totalSize } from "./report.js";
+import { baseExtension, buildFileRow, buildReport, commentMarker, countedSize, filterByExtensions, fitRows, groupByPackage, isReportedFile, normalizeExtensions, printChange, printPercentChange, resolveMainFile, splitPath, totalSize } from "../src/report.js";
 
 /** Head/base maps matching the e2e fixture. */
 const HEAD = new Map([
@@ -211,7 +216,7 @@ describe("resolveMainFile", () => {
 
 	it("warns and falls back on malformed package.json", () => {
 		writePackage("packages/foo", "{ not json");
-		const core = { warning: jest.fn() };
+		const core = { warning: vi.fn() };
 		expect(resolveMainFile({ rootPath: root, packageDir: "packages/foo", core })).toBe("index.js");
 		expect(core.warning).toHaveBeenCalledTimes(1);
 	});

@@ -22,8 +22,8 @@
   <a href="https://www.npmjs.com/package/@allons-y/actions-file-diff">
     <img src="https://img.shields.io/npm/dw/@allons-y/actions-file-diff.svg" alt="NPM downloads" height="20" />
   </a>
-  <a href="https://github.com/allonsy-studio/actions-file-diff/actions/workflows/testing.yml">
-    <img src="https://github.com/allonsy-studio/actions-file-diff/actions/workflows/testing.yml/badge.svg?branch=main" alt="Tests" height="20" />
+  <a href="https://github.com/allonsy-studio/actions-file-diff/actions/workflows/ci.yml">
+    <img src="https://github.com/allonsy-studio/actions-file-diff/actions/workflows/ci.yml/badge.svg?branch=main" alt="CI" height="20" />
   </a>
   <a href="https://github.com/allonsy-studio/actions-file-diff/blob/main/LICENSE">
     <img src="https://img.shields.io/github/license/allonsy-studio/actions-file-diff.svg" alt="License" height="20" />
@@ -233,9 +233,10 @@ Excluding sourcemaps with a `!` pattern:
 Plain JavaScript, no TypeScript. The source under `src/` is bundled with esbuild into `dist/index.js`, which is what `action.yml` runs; the bundle is committed so consumers get the action's dependencies without an install step.
 
 ```sh
-yarn lint      # eslint (flat config, @eslint/js recommended + prettier)
-yarn format    # prettier --write, then eslint --fix
-yarn test      # jest, JS-only (line diffs need git on the PATH)
+yarn lint      # opx lint: JS, JSON, Markdown, and license headers
+yarn format    # opx lint --fix
+yarn test      # vitest (line diffs need git on the PATH)
+yarn coverage  # vitest with per-file coverage thresholds
 yarn test:browser   # drives the report page in Chrome (CHROME_PATH, or the installed Chrome)
 yarn build     # esbuild -> dist/index.js (committed; CI fails if stale)
 yarn preview   # render the visual diff page from a sample fixture into preview/

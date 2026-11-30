@@ -1,9 +1,6 @@
-/*!
- * Copyright 2025 Allons-Y. All rights reserved.
- *
- * This file is licensed to you under the Apache License, Version 2.0 (the "License");
- * you may not use this file except in compliance with the License. You may obtain a copy
- * of the License at <http://www.apache.org/licenses/LICENSE-2.0>
+/**
+ * SPDX-License-Identifier: MPL-2.0
+ * Copyright 2025 Allons-y Studio
  */
 
 import { existsSync, readFileSync } from "node:fs";
@@ -485,7 +482,7 @@ export function buildReport({ headMap = new Map(), baseMap = new Map(), hasBase 
 			summary.push("No base branch to compare against.", "");
 		} else if (hasChanged) {
 			const percent = printPercentChange(headTotal, baseTotal);
-			summary.push(`**Total change (Δ)**: ${printChange(headTotal, baseTotal)}${percent ? ` (${percent})` : ""}`, "", `<small><em>Table reports on changes to a package's main file.${sections.length > 1 ? ` Other changes can be found in the collapsed <a href="#details">Details</a> section below.` : ""}</em></small>`, "");
+			summary.push(`**Total change (Δ)**: ${printChange(headTotal, baseTotal)}${percent ? ` (${percent})` : ""}`, "", `<small><em>Table reports on changes to a package's main file.${sections.length > 1 ? " Other changes can be found in the collapsed <a href=\"#details\">Details</a> section below." : ""}</em></small>`, "");
 		} else {
 			summary.push("✅ **No change in file sizes**", "");
 		}

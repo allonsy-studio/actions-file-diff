@@ -1,4 +1,9 @@
 /**
+ * SPDX-License-Identifier: MPL-2.0
+ * Copyright 2025 Allons-y Studio
+ */
+
+/**
  * A small in-memory GitHub REST server covering the git data endpoints the
  * action uses: blobs, trees, commits and refs, plus pages and issue comments.
  * It keeps real git semantics where they matter to the publisher: objects are

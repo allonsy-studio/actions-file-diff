@@ -1,4 +1,9 @@
 /**
+ * SPDX-License-Identifier: MPL-2.0
+ * Copyright 2025 Allons-y Studio
+ */
+
+/**
  * Bundles the action (src/index.js → dist/index.js, ESM). Stylesheets and
  * `*.client.js` browser scripts are inlined as text for the report page.
  *

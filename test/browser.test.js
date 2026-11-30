@@ -1,4 +1,9 @@
 /**
+ * SPDX-License-Identifier: MPL-2.0
+ * Copyright 2025 Allons-y Studio
+ */
+
+/**
  * Drives the published report page in a real browser, using the sample data
  * from scripts/preview-fixture.js. Run with `yarn test:browser`.
  *

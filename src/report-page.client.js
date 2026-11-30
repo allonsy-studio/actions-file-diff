@@ -1,3 +1,8 @@
+/**
+ * SPDX-License-Identifier: MPL-2.0
+ * Copyright 2025 Allons-y Studio
+ */
+
 /* Browser script for the visual diff page (inlined by page.js). */
 (() => {
 	const $ = (sel, root = document) => root.querySelector(sel);
