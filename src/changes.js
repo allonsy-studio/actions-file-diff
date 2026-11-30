@@ -66,6 +66,7 @@ const MAX_OUTPUT = 32 * 1024 * 1024;
  * @property {Hunk[]} hunks Empty when `skipped` or `omitted`.
  * @property {string} [skipped] Why no diff was computed. Line counts are unknown.
  * @property {string} [omitted] Why a computed diff was left out of the report. Line counts are accurate.
+ * @property {string} [from] Base path when the file was renamed.
  */
 
 /**
@@ -76,6 +77,7 @@ const MAX_OUTPUT = 32 * 1024 * 1024;
  * @property {number|undefined} baseByteSize
  * @property {string|undefined} headPath Absolute path on head, when present.
  * @property {string|undefined} basePath Absolute path on base, when present.
+ * @property {string} [from] Base path when the file was renamed.
  */
 
 /**
@@ -246,6 +248,7 @@ export async function gitDiff({ basePath, headPath, git = "git", timeout = DIFF_
  * @param {Map<string, number>} [options.baseMap] Relative path → size on base.
  * @param {string} options.headRoot
  * @param {string} [options.baseRoot]
+ * @param {Map<string, string>} [options.renames] Head path → base path for renamed files.
  * @param {string|string[]} [options.extensions]
  * @param {number} [options.maxDiffSize] Per-file byte limit for line diffs.
  * @param {number} [options.maxDiffLines] Total diff lines kept for the report.
@@ -255,7 +258,7 @@ export async function gitDiff({ basePath, headPath, git = "git", timeout = DIFF_
  * @param {{ warning?: Function }} [options.core]
  * @returns {Promise<{ text: TextChange[], images: ImageChange[], stats: Stats }>}
  */
-export async function collectChanges({ headMap, baseMap = new Map(), headRoot, baseRoot, extensions = [], maxDiffSize = DEFAULT_MAX_DIFF_SIZE, maxDiffLines = DEFAULT_MAX_DIFF_LINES, git = "git", diffTimeout = DIFF_TIMEOUT, diffTimeBudget = DIFF_TIME_BUDGET, core }) {
+export async function collectChanges({ headMap, baseMap = new Map(), headRoot, baseRoot, renames = new Map(), extensions = [], maxDiffSize = DEFAULT_MAX_DIFF_SIZE, maxDiffLines = DEFAULT_MAX_DIFF_LINES, git = "git", diffTimeout = DIFF_TIMEOUT, diffTimeBudget = DIFF_TIME_BUDGET, core }) {
 	const allowed = normalizeExtensions(extensions);
 	const head = filterByExtensions(headMap, allowed);
 	const base = filterByExtensions(baseMap, allowed);
@@ -276,7 +279,8 @@ export async function collectChanges({ headMap, baseMap = new Map(), headRoot, b
 		if (!status) return;
 
 		const headPath = headByteSize != null ? join(headRoot, file) : undefined;
-		const basePath = baseByteSize != null && baseRoot ? join(baseRoot, file) : undefined;
+		const from = renames.get(file);
+		const basePath = baseByteSize != null && baseRoot ? join(baseRoot, from ?? file) : undefined;
 		/** First failure for this file, if any. */
 		let failure;
 
@@ -292,12 +296,12 @@ export async function collectChanges({ headMap, baseMap = new Map(), headRoot, b
 		stats[status]++;
 
 		if (isImage(file)) {
-			images.push({ file, status, headByteSize, baseByteSize, headPath, basePath });
+			images.push({ file, status, headByteSize, baseByteSize, headPath, basePath, ...(from ? { from } : {}) });
 			// SVG is text, so it also gets a line diff.
 			if (baseExtension(file) !== "svg") return;
 		}
 
-		const change = { file, status, additions: 0, deletions: 0, hunks: [] };
+		const change = { file, status, additions: 0, deletions: 0, hunks: [], ...(from ? { from } : {}) };
 		text.push(change);
 
 		if (!failure) {

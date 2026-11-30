@@ -45,6 +45,14 @@ inputs:
         description: Optional list (multiline or comma-separated) of base extensions to report and count, e.g. `css, js`. `.map`, `.gz` and `.min` layers are stripped before comparing. Empty reports all files.
         required: false
         default: ""
+    normalize-names:
+        description: "Regular expressions (one per line) for the changing parts of output filenames, such as content hashes. Each match is replaced before base and head paths are compared, so `index-BxK3a9.js` and `index-Q7pL2m.js` pair as one modified file when one of each matches. Empty matches by path only."
+        required: false
+        default: ""
+    rename-threshold:
+        description: "Minimum similarity, as a percentage, for pairing a file only on base with a file only on head that has the same extension, as git detects renames. Covers names that are entirely a hash. `0` turns it off."
+        required: false
+        default: "50"
 
     visual-diff:
         description: "Where to publish the visual diff (size chart, line diffs and changed images) linked from the comment. Line diffs need git on the PATH. `summary` writes collapsible sections to the job summary and links the run. `branch` also commits a tabbed HTML page to `report-branch` (needs contents write permission and GitHub Pages). `none` turns it off."

@@ -13,6 +13,7 @@ import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 
 import { collectChanges } from "../src/changes.js";
+import { matchRenames } from "../src/renames.js";
 import { reportFiles } from "../src/page.js";
 import { renderStats, renderSummaryMarkdown, sizeRows } from "../src/render.js";
 import { buildReport } from "../src/report.js";
@@ -35,12 +36,13 @@ const toolbar = (live) => `<nav style="position:fixed;bottom:12px;right:12px;dis
 async function writeVariant({ outDir, head, base, title, live }) {
 	const glob = ["**/dist/**"];
 	const headMap = await fetchFilesAndSizes(head, glob, { core: quiet });
-	const baseMap = await fetchFilesAndSizes(base, glob, { core: quiet, required: false });
-	const hasBase = baseMap.size > 0;
+	const measured = await fetchFilesAndSizes(base, glob, { core: quiet, required: false });
+	const hasBase = measured.size > 0;
+	const { baseMap, renames } = hasBase ? matchRenames({ headMap, baseMap: measured, headRoot: head, baseRoot: base }) : { baseMap: measured, renames: new Map() };
 
 	const report = buildReport({ headMap, baseMap, hasBase, rootPath: head, core: quiet });
 	// A budget the largest sample file exceeds, so the preview also shows a diff that was left out.
-	const changes = await collectChanges({ headMap, baseMap, headRoot: head, baseRoot: base, maxDiffLines: 2500, core: quiet });
+	const changes = await collectChanges({ headMap, baseMap, headRoot: head, baseRoot: base, renames, maxDiffLines: 2500, core: quiet });
 	const rows = sizeRows(report.sections);
 	const totals = { headTotal: report.headTotal, baseTotal: report.baseTotal };
 

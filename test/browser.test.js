@@ -179,6 +179,17 @@ describe("code", () => {
 		await close(page);
 	});
 
+	it("pairs a content-hashed file with its old name and marks it as renamed", async () => {
+		const page = await open("/base/#code");
+		const bundle = page.locator(".file", { hasText: "Zr7mB2wQ.css" });
+		assert.equal(await bundle.locator("summary .pill.renamed").textContent(), "renamed");
+		assert.equal(await bundle.locator("summary .pill.renamed").getAttribute("title"), "Renamed from packages/core/dist/bundle/D4kq9Xp1.css");
+		assert.match(await bundle.locator(".note").textContent(), /Renamed from packages\/core\/dist\/bundle\/D4kq9Xp1\.css/);
+		assert.match(await bundle.locator("summary .meta").textContent(), /\+1\s+−1/);
+		assert.equal(await page.locator(".file", { hasText: "D4kq9Xp1.css" }).locator("summary .pill.removed").count(), 0);
+		await close(page);
+	});
+
 	it("remembers the layout across a reload", async () => {
 		const page = await open("/base/#code");
 		await page.click('button[data-view="split"]');

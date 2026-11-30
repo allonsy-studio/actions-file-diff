@@ -5,6 +5,7 @@
 
 import { DEFAULT_MAX_DIFF_LINES, DEFAULT_MAX_DIFF_SIZE } from "./changes.js";
 import { DEFAULT_REPORT_BRANCH } from "./publish.js";
+import { compileNamePatterns, DEFAULT_RENAME_THRESHOLD } from "./renames.js";
 import { DEFAULT_BUILD_DIR, DEFAULT_MAIN_FILE } from "./report.js";
 
 /** Accepted values for the `visual-diff` input. */
@@ -30,6 +31,8 @@ const BRANCH_NAME = /^[A-Za-z0-9._-]+(?:\/[A-Za-z0-9._-]+)*$/;
  * @property {string} pagesUrl Empty, or a validated http(s) URL.
  * @property {number} maxDiffSize
  * @property {number} maxDiffLines
+ * @property {RegExp[]} normalizeNames
+ * @property {number} renameThreshold 0–100; 0 turns similarity matching off.
  */
 
 /**
@@ -55,6 +58,9 @@ export function readInputs(core) {
 
 	const reportBranch = text("report-branch", DEFAULT_REPORT_BRANCH);
 	if (!BRANCH_NAME.test(reportBranch) || reportBranch.includes("..") || reportBranch.endsWith(".lock") || reportBranch.endsWith(".")) throw new Error(`Invalid report-branch "${reportBranch}"; use letters, digits, ".", "_", "-" and "/" in a valid git branch name.`);
+
+	const renameThreshold = count("rename-threshold", DEFAULT_RENAME_THRESHOLD);
+	if (renameThreshold > 100) throw new Error(`Invalid rename-threshold "${renameThreshold}"; expected a percentage from 0 to 100.`);
 
 	const pagesUrl = text("pages-url");
 	if (pagesUrl) {
@@ -83,5 +89,7 @@ export function readInputs(core) {
 		pagesUrl,
 		maxDiffSize: count("max-diff-size", DEFAULT_MAX_DIFF_SIZE),
 		maxDiffLines: count("max-diff-lines", DEFAULT_MAX_DIFF_LINES),
+		normalizeNames: compileNamePatterns(core.getMultilineInput("normalize-names", { trimWhitespace: true })),
+		renameThreshold,
 	};
 }

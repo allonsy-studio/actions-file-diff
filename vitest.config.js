@@ -39,7 +39,7 @@ export default defineConfig({
 		coverage: {
 			provider: "v8",
 			// The action entry shell (index.js) runs in the self-test workflow.
-			include: ["src/changes.js", "src/comment.js", "src/inputs.js", "src/page.js", "src/publish.js", "src/render.js", "src/report.js", "src/run.js", "src/utilities.js"],
+			include: ["src/changes.js", "src/comment.js", "src/inputs.js", "src/page.js", "src/publish.js", "src/renames.js", "src/render.js", "src/report.js", "src/run.js", "src/utilities.js"],
 			reporter: process.env.CI ? ["cobertura", "json", "text-summary"] : ["text", "text-summary"],
 			// Per-file ratchet, just under current coverage.
 			thresholds: {
@@ -48,6 +48,7 @@ export default defineConfig({
 				"src/inputs.js": { branches: 100, functions: 100, lines: 100, statements: 100 },
 				"src/page.js": { branches: 88, functions: 100, lines: 98, statements: 97 },
 				"src/publish.js": { branches: 88, functions: 100, lines: 97, statements: 92 },
+				"src/renames.js": { branches: 90, functions: 100, lines: 100, statements: 98 },
 				"src/render.js": { branches: 82, functions: 100, lines: 95, statements: 94 },
 				"src/report.js": { branches: 82, functions: 95, lines: 98, statements: 96 },
 				"src/run.js": { branches: 78, functions: 100, lines: 98, statements: 98 },

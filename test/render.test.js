@@ -69,6 +69,10 @@ describe("unifiedDiff", () => {
 		expect(unifiedDiff(change("a.js", { status: "added" }))).toMatch(/^--- \/dev\/null\n\+\+\+ b\/a\.js\n@@ -1,1 \+1,1 @@/);
 		expect(unifiedDiff(change("a.js", { status: "removed" }))).toMatch(/\+\+\+ \/dev\/null/);
 	});
+
+	it("names the base path of a renamed file", () => {
+		expect(unifiedDiff(change("b-new.js", { from: "b-old.js" }))).toMatch(/^--- a\/b-old\.js\n\+\+\+ b\/b-new\.js/);
+	});
 });
 
 describe("renderStats", () => {
@@ -102,6 +106,7 @@ describe("renderSummaryMarkdown", () => {
 		expect(md).toContain("```diff\n--- a/a.css");
 		expect(md).toContain("_Line diff skipped: binary file._");
 		expect(md).toContain("#### `bin.dat` — ✏️ modified\n");
+		expect(renderSummaryMarkdown({ rows, hasBase: true, changes: { ...changes, text: [change("b-new.js", { from: "b-old.js" })] } })).toContain("#### `b-new.js` — ✏️ modified (renamed from `b-old.js`)");
 		expect(md).toContain("🖼️ Visual diffs (1)");
 		expect(md).toContain("visual-diff: branch");
 	});

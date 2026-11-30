@@ -129,6 +129,8 @@ export function debounce(fn, wait = 100) {
 			"packages/core/dist/vendor.js": `export const data = [\n${'\t"base-row",\n'.repeat(30000)}];\n`,
 			"packages/core/dist/font.woff2": Buffer.from([0x77, 0x4f, 0x46, 0x32, 0, 1, 2, 3, 4]),
 			"packages/core/dist/rules.css": ".a{color:red}\n.b{color:blue}\n.shared{margin:0}\n",
+			// A content-hashed bundle that gets a new name on head, so the preview shows a rename.
+			"packages/core/dist/bundle/D4kq9Xp1.css": `${Array.from({ length: 20 }, (_, i) => `.r${i}{color:red}`).join("\n")}\n`,
 			"packages/core/dist/medium.js": `${Array.from({ length: 450 }, (_, i) => `export const m${i} = "base-${i}";`).join("\n")}\n`,
 			"packages/core/dist/zz-large.js": `${Array.from({ length: 1500 }, (_, i) => `export const v${i} = ${i};`).join("\n")}\n`,
 			"packages/legacy/package.json": JSON.stringify({ name: "legacy", main: "dist/old.js" }),
@@ -163,6 +165,7 @@ export const noop = () => {};
 			"packages/core/dist/hero.png": png(96, 96, circle([26, 127, 55], 40)),
 			// `.b` was edited, `.a` removed and `.c` added: the split view pairs the two `.b` lines.
 			"packages/core/dist/rules.css": ".b{color:green}\n.c{margin:0}\n.shared{margin:0}\n",
+			"packages/core/dist/bundle/Zr7mB2wQ.css": `${Array.from({ length: 20 }, (_, i) => `.r${i}{color:${i === 3 ? "blue" : "red"}}`).join("\n")}\n`,
 			// Long enough to start closed on the Code tab, yet inside the preview's diff budget.
 			"packages/core/dist/medium.js": `${Array.from({ length: 450 }, (_, i) => `export const m${i} = "head-${i}";`).join("\n")}\n`,
 			// Sorts last in the package and is long enough to use up the preview's diff budget.

@@ -85,8 +85,8 @@ export function fenceFor(content) {
  * @param {import("./changes.js").TextChange} change
  * @returns {string}
  */
-export function unifiedDiff({ file, status, hunks }) {
-	const from = status === "added" ? "/dev/null" : `a/${file}`;
+export function unifiedDiff({ file, status, hunks, from: renamedFrom }) {
+	const from = status === "added" ? "/dev/null" : `a/${renamedFrom ?? file}`;
 	const to = status === "removed" ? "/dev/null" : `b/${file}`;
 	const body = hunks.flatMap(({ oldStart, oldLines, newStart, newLines, lines }) => [`@@ -${oldStart},${oldLines} +${newStart},${newLines} @@`, ...lines]);
 	return [`--- ${from}`, `+++ ${to}`, ...body].join("\n");
@@ -150,7 +150,8 @@ export function renderSummaryMarkdown({ rows, hasBase, changes, budget = SUMMARY
 	const truncated = [];
 	changes.text.forEach((change) => {
 		const counts = change.skipped ? "" : ` (+${change.additions} / −${change.deletions})`;
-		const heading = `#### \`${change.file}\` — ${STATUS_LABEL[change.status]}${counts}`;
+		const renamed = change.from ? ` (renamed from \`${change.from}\`)` : "";
+		const heading = `#### \`${change.file}\` — ${STATUS_LABEL[change.status]}${renamed}${counts}`;
 		if (change.skipped) {
 			out.push(heading, "", `_Line diff skipped: ${change.skipped}._`, "");
 			return;
