@@ -78,7 +78,7 @@ jobs:
               working-directory: base
 
             # (c) Compare the two trees and report on the pull request.
-            - uses: allonsy-studio/actions-file-diff@v1
+            - uses: allonsy-studio/actions-file-diff@v0
               with:
                   head-path: ${{ github.workspace }}
                   base-path: ${{ github.workspace }}/base
@@ -176,7 +176,7 @@ jobs:
         steps:
             # ...build head and base as in Usage, skipped when the PR is closed:
             # if: github.event.action != 'closed'
-            - uses: allonsy-studio/actions-file-diff@v1
+            - uses: allonsy-studio/actions-file-diff@v0
               with:
                   base-path: ${{ github.workspace }}/base
                   visual-diff: branch
@@ -196,7 +196,7 @@ On a `closed` event the action only removes the report, so the build steps can b
 Single-package repository whose build output lives in `build/`:
 
 ```yaml
-- uses: allonsy-studio/actions-file-diff@v1
+- uses: allonsy-studio/actions-file-diff@v0
   with:
       base-path: ${{ github.workspace }}/base
       file-glob-pattern: |
@@ -210,7 +210,7 @@ Single-package repository whose build output lives in `build/`:
 CSS-only report:
 
 ```yaml
-- uses: allonsy-studio/actions-file-diff@v1
+- uses: allonsy-studio/actions-file-diff@v0
   with:
       base-path: ${{ github.workspace }}/base
       extensions: css
@@ -219,7 +219,7 @@ CSS-only report:
 Excluding sourcemaps with a `!` pattern:
 
 ```yaml
-- uses: allonsy-studio/actions-file-diff@v1
+- uses: allonsy-studio/actions-file-diff@v0
   with:
       base-path: ${{ github.workspace }}/base
       file-glob-pattern: |
