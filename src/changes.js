@@ -127,6 +127,9 @@ export function isBinaryFile(path) {
 	}
 }
 
+/** Shared by every `sameContent` call; safe because the reads are synchronous. */
+const compareBuffers = [Buffer.allocUnsafe(COMPARE_CHUNK), Buffer.allocUnsafe(COMPARE_CHUNK)];
+
 /**
  * Whether two files have identical bytes, reading in chunks and stopping at the
  * first difference. Callers should compare sizes first.
@@ -139,8 +142,8 @@ export function sameContent(a, b) {
 	let fb;
 	try {
 		fb = openSync(b, "r");
-		const bufA = Buffer.alloc(COMPARE_CHUNK);
-		const bufB = Buffer.alloc(COMPARE_CHUNK);
+		const bufA = compareBuffers[0];
+		const bufB = compareBuffers[1];
 		for (let position = 0; ; position += COMPARE_CHUNK) {
 			const readA = readSync(fa, bufA, 0, COMPARE_CHUNK, position);
 			const readB = readSync(fb, bufB, 0, COMPARE_CHUNK, position);
@@ -300,27 +303,30 @@ export async function collectChanges({ headMap, baseMap = new Map(), headRoot, b
 		const basePath = baseByteSize != null && baseRoot ? join(baseRoot, from ?? file) : undefined;
 		/** First failure for this file, if any. */
 		let failure;
-
-		// Only same-size files need their bytes compared; different sizes already differ.
-		if (status === "modified" && headByteSize === baseByteSize) {
-			try {
-				if (sameContent(headPath, basePath)) return;
-			} catch (error) {
-				failure = error;
-			}
-		}
-
 		/** Both sides with `ignore-patterns` matches blanked, when they still differ. */
 		let ignored;
+		/** Whether either side is binary, once known. */
+		let binary;
+
 		const textFile = !isImage(file) || baseExtension(file) === "svg";
-		if (status === "modified" && !failure && ignorePatterns.length > 0 && textFile && Math.max(headByteSize, baseByteSize) <= maxDiffSize) {
+		if (status === "modified" && ignorePatterns.length > 0 && textFile && Math.max(headByteSize, baseByteSize) <= maxDiffSize) {
+			// Read each side once: the bytes answer the equality, binary, and ignore checks.
 			try {
 				const headContent = readFileSync(headPath);
 				const baseContent = readFileSync(basePath);
-				if (!isBinary(headContent) && !isBinary(baseContent)) {
+				if (headByteSize === baseByteSize && headContent.equals(baseContent)) return;
+				binary = isBinary(headContent) || isBinary(baseContent);
+				if (!binary) {
 					ignored = { head: ignoreMatches(headContent.toString("utf8"), ignorePatterns), base: ignoreMatches(baseContent.toString("utf8"), ignorePatterns) };
 					if (ignored.head === ignored.base) return;
 				}
+			} catch (error) {
+				failure = error;
+			}
+		} else if (status === "modified" && headByteSize === baseByteSize) {
+			// Only same-size files need their bytes compared; different sizes already differ.
+			try {
+				if (sameContent(headPath, basePath)) return;
 			} catch (error) {
 				failure = error;
 			}
@@ -341,7 +347,8 @@ export async function collectChanges({ headMap, baseMap = new Map(), headRoot, b
 
 		if (!failure) {
 			try {
-				if ((headPath && isBinaryFile(headPath)) || (basePath && isBinaryFile(basePath))) {
+				binary ??= Boolean((headPath && isBinaryFile(headPath)) || (basePath && isBinaryFile(basePath)));
+				if (binary) {
 					change.skipped = "binary file";
 					return;
 				}

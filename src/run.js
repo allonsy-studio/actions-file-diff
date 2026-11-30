@@ -68,8 +68,13 @@ export async function run({ core, context, getOctokit, env = process.env }) {
 
 	const reportOptions = { headMap, baseMap, hasBase, changed: changes.changed, rootPath: inputs.headPath, buildDir: inputs.buildDir, mainFile: inputs.mainFile, readPackageJson: inputs.readPackageJson, extensions: inputs.extensions, core };
 	const report = buildReport(reportOptions);
-	/** The report, shortened to `limit` characters when it would be longer. */
-	const reportWithin = (limit) => (report.text.length <= limit ? report : buildReport({ ...reportOptions, maxLength: limit }));
+	const shortened = new Map();
+	/** The report, shortened to `limit` characters when it would be longer, built once per limit. */
+	const reportWithin = (limit) => {
+		if (report.text.length <= limit) return report;
+		if (!shortened.has(limit)) shortened.set(limit, buildReport({ ...reportOptions, maxLength: limit }));
+		return shortened.get(limit);
+	};
 
 	let link;
 	let summaryMarkdown = "";

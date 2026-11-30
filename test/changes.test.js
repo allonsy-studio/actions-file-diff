@@ -204,6 +204,19 @@ describe("collectChanges", () => {
 		expect(text[1].skipped).toBe("file exceeds max-diff-size");
 	});
 
+	it("reads each side once with ignore-patterns, and still skips binary and unreadable files", async () => {
+		const ignorePatterns = [/x/g];
+		const headMap = tree(head, { "dist/same.txt": "s\n", "dist/bin.txt": "a\0b", "dist/edit.txt": "x1\n" });
+		const baseMap = tree(base, { "dist/same.txt": "s\n", "dist/bin.txt": "a\0c", "dist/edit.txt": "x2\n" });
+		headMap.set("dist/gone.txt", 3);
+		baseMap.set("dist/gone.txt", 3);
+
+		const { text, changed } = await collectChanges({ headMap, baseMap, headRoot: head, baseRoot: base, ignorePatterns, core: { warning() {} } });
+
+		expect([...changed].sort()).toEqual(["dist/bin.txt", "dist/edit.txt", "dist/gone.txt"]);
+		expect(Object.fromEntries(text.map(({ file, skipped }) => [file, skipped]))).toEqual({ "dist/bin.txt": "binary file", "dist/edit.txt": undefined, "dist/gone.txt": "unreadable (ENOENT)" });
+	});
+
 	it("lists changed paths, including same-size edits, and only compares without diffs", async () => {
 		const headMap = tree(head, { "dist/a.css": "ab\n", "dist/same.css": "s\n", "dist/new.js": "x\n" });
 		const baseMap = tree(base, { "dist/a.css": "ba\n", "dist/same.css": "s\n" });

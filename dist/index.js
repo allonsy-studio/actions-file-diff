@@ -28537,13 +28537,14 @@ function isBinaryFile(path11) {
     closeSync(fd);
   }
 }
+var compareBuffers = [Buffer.allocUnsafe(COMPARE_CHUNK), Buffer.allocUnsafe(COMPARE_CHUNK)];
 function sameContent(a, b) {
   const fa = openSync(a, "r");
   let fb;
   try {
     fb = openSync(b, "r");
-    const bufA = Buffer.alloc(COMPARE_CHUNK);
-    const bufB = Buffer.alloc(COMPARE_CHUNK);
+    const bufA = compareBuffers[0];
+    const bufB = compareBuffers[1];
     for (let position = 0; ; position += COMPARE_CHUNK) {
       const readA = readSync(fa, bufA, 0, COMPARE_CHUNK, position);
       const readB = readSync(fb, bufB, 0, COMPARE_CHUNK, position);
@@ -28624,23 +28625,25 @@ async function collectChanges({ headMap, baseMap = /* @__PURE__ */ new Map(), he
     const from = renames.get(file);
     const basePath = baseByteSize != null && baseRoot ? join6(baseRoot, from ?? file) : void 0;
     let failure;
-    if (status === "modified" && headByteSize === baseByteSize) {
-      try {
-        if (sameContent(headPath, basePath)) return;
-      } catch (error2) {
-        failure = error2;
-      }
-    }
     let ignored;
+    let binary;
     const textFile = !isImage(file) || baseExtension(file) === "svg";
-    if (status === "modified" && !failure && ignorePatterns.length > 0 && textFile && Math.max(headByteSize, baseByteSize) <= maxDiffSize) {
+    if (status === "modified" && ignorePatterns.length > 0 && textFile && Math.max(headByteSize, baseByteSize) <= maxDiffSize) {
       try {
         const headContent = readFileSync3(headPath);
         const baseContent = readFileSync3(basePath);
-        if (!isBinary(headContent) && !isBinary(baseContent)) {
+        if (headByteSize === baseByteSize && headContent.equals(baseContent)) return;
+        binary = isBinary(headContent) || isBinary(baseContent);
+        if (!binary) {
           ignored = { head: ignoreMatches(headContent.toString("utf8"), ignorePatterns), base: ignoreMatches(baseContent.toString("utf8"), ignorePatterns) };
           if (ignored.head === ignored.base) return;
         }
+      } catch (error2) {
+        failure = error2;
+      }
+    } else if (status === "modified" && headByteSize === baseByteSize) {
+      try {
+        if (sameContent(headPath, basePath)) return;
       } catch (error2) {
         failure = error2;
       }
@@ -28656,7 +28659,8 @@ async function collectChanges({ headMap, baseMap = /* @__PURE__ */ new Map(), he
     text.push(change);
     if (!failure) {
       try {
-        if (headPath && isBinaryFile(headPath) || basePath && isBinaryFile(basePath)) {
+        binary ??= Boolean(headPath && isBinaryFile(headPath) || basePath && isBinaryFile(basePath));
+        if (binary) {
           change.skipped = "binary file";
           return;
         }
@@ -30992,7 +30996,12 @@ async function run({ core, context: context3, getOctokit: getOctokit2, env = pro
   const changes = await collectChanges({ headMap, baseMap, headRoot: inputs.headPath, baseRoot: inputs.basePath, renames, ignorePatterns: inputs.ignorePatterns, extensions: inputs.extensions, maxDiffSize: inputs.maxDiffSize, maxDiffLines: inputs.maxDiffLines, diffs: visual, core });
   const reportOptions = { headMap, baseMap, hasBase, changed: changes.changed, rootPath: inputs.headPath, buildDir: inputs.buildDir, mainFile: inputs.mainFile, readPackageJson: inputs.readPackageJson, extensions: inputs.extensions, core };
   const report = buildReport(reportOptions);
-  const reportWithin = (limit) => report.text.length <= limit ? report : buildReport({ ...reportOptions, maxLength: limit });
+  const shortened = /* @__PURE__ */ new Map();
+  const reportWithin = (limit) => {
+    if (report.text.length <= limit) return report;
+    if (!shortened.has(limit)) shortened.set(limit, buildReport({ ...reportOptions, maxLength: limit }));
+    return shortened.get(limit);
+  };
   let link;
   let summaryMarkdown = "";
   if (visual) {
