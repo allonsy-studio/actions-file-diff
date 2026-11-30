@@ -1,5 +1,12 @@
 # @allons-y/actions-file-diff
 
+## 0.4.0
+
+### Minor Changes
+
+- The pull request comment lists only changed files, with a count of the unchanged ones and a link to the job summary, which lists every package and file. The size tables drop the Minified and Gzipped columns when no listed file has a minified or gzipped copy. (📝 [#32](https://github.com/allonsy-studio/actions-file-diff/pull/32))
+- New default `visual-diff: auto`: publishes the HTML report when GitHub Pages already serves `report-branch` from its root, and writes the job summary otherwise. New `report-path` input: keeps the reports in a folder of a branch that also serves a site, such as `gh-pages`, with normal commits that leave the rest of the branch alone. (📝 [#30](https://github.com/allonsy-studio/actions-file-diff/pull/30))
+
 ## 0.3.1
 
 ### Patch Changes
