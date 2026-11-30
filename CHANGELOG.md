@@ -1,5 +1,16 @@
 # @allons-y/actions-file-diff
 
+## 0.3.0
+
+### Minor Changes
+
+- New `ignore-patterns` input: regular expressions for text that changes on every build, such as random IDs or inline source maps. Matches are replaced on both sides before text files are compared and diffed, so a file that differs only in matches is reported as unchanged. (📝 [#27](https://github.com/allonsy-studio/actions-file-diff/pull/27))
+- Match renamed and content-hashed files between base and head, so an edited bundle with a new hashed name reports as one modified file, with its size change and line diff, instead of one removed and one added. New `normalize-names` input (regexes for the changing parts of filenames) and `rename-threshold` input (minimum content similarity, default `50`; `0` turns it off). (📝 [#24](https://github.com/allonsy-studio/actions-file-diff/pull/24))
+
+### Patch Changes
+
+- The npm package ships only the built action in `dist/`, not a partial copy of `src/`. (📝 [#24](https://github.com/allonsy-studio/actions-file-diff/pull/24))
+
 ## 0.2.0
 
 ### Minor Changes
