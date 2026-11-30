@@ -85,3 +85,7 @@ web_modules/
 
 # Local visual diff preview (yarn preview)
 preview
+
+# opx
+.opx/*
+!.opx/config.json

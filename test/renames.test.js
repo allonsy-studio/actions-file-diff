@@ -1,8 +1,14 @@
+/**
+ * SPDX-License-Identifier: MPL-2.0
+ * Copyright 2025 Allons-y Studio
+ */
+
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 
-import { compileNamePatterns, matchRenames, normalizeName, similarity } from "./renames.js";
+import { compileNamePatterns, matchRenames, normalizeName, similarity } from "../src/renames.js";
 
 /** Writes files under a root: { "a/b.js": "content" } and returns their sizes. */
 const tree = (root, files) => {
@@ -79,7 +85,7 @@ describe("matchRenames", () => {
 	});
 
 	it("pairs bare-hash names by content, best match first, within an extension", () => {
-		const { renames } = match({ "bundle/NEW1.css": lines(0, 10) + ".added {}\n", "bundle/NEW2.css": lines(20, 30), "bundle/NEW3.js": lines(0, 10) }, { "bundle/OLD1.css": lines(0, 10), "bundle/OLD2.css": lines(20, 29), "bundle/OLD3.css": lines(50, 60) });
+		const { renames } = match({ "bundle/NEW1.css": `${lines(0, 10)}.added {}\n`, "bundle/NEW2.css": lines(20, 30), "bundle/NEW3.js": lines(0, 10) }, { "bundle/OLD1.css": lines(0, 10), "bundle/OLD2.css": lines(20, 29), "bundle/OLD3.css": lines(50, 60) });
 		expect([...renames].sort()).toEqual([
 			["bundle/NEW1.css", "bundle/OLD1.css"],
 			["bundle/NEW2.css", "bundle/OLD2.css"],

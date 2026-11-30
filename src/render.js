@@ -1,9 +1,6 @@
-/*!
- * Copyright 2025 Allons-Y. All rights reserved.
- *
- * This file is licensed to you under the Apache License, Version 2.0 (the "License");
- * you may not use this file except in compliance with the License. You may obtain a copy
- * of the License at <http://www.apache.org/licenses/LICENSE-2.0>
+/**
+ * SPDX-License-Identifier: MPL-2.0
+ * Copyright 2025 Allons-y Studio
  */
 
 import { isReportedFile, printChange, printPercentChange } from "./report.js";
@@ -177,7 +174,7 @@ export function renderSummaryMarkdown({ rows, hasBase, changes, budget = SUMMARY
 
 	if (truncated.length > 0) {
 		const where = reportUrl ? ` See the [full report](${reportUrl}).` : "";
-		out.push(`> [!NOTE]`, `> ${truncated.length} diff(s) omitted to stay under GitHub's summary size limit: ${truncated.map((f) => `\`${f}\``).join(", ")}.${where}`, "");
+		out.push("> [!NOTE]", `> ${truncated.length} diff(s) omitted to stay under GitHub's summary size limit: ${truncated.map((f) => `\`${f}\``).join(", ")}.${where}`, "");
 	}
 	out.push("</details>", "");
 

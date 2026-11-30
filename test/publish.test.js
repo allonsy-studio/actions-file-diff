@@ -1,7 +1,12 @@
-import { jest } from "@jest/globals";
+/**
+ * SPDX-License-Identifier: MPL-2.0
+ * Copyright 2025 Allons-y Studio
+ */
 
-import { startFakeGitHub } from "../test/fake-github.js";
-import { publishToBranch, reportDir, reportUrl } from "./publish.js";
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+
+import { startFakeGitHub } from "./fake-github.js";
+import { publishToBranch, reportDir, reportUrl } from "../src/publish.js";
 
 const noDelay = async () => {};
 const page = (content) => ({ path: "index.html", content });
@@ -19,7 +24,7 @@ describe("reportUrl", () => {
 	const notFound = () => Promise.reject(Object.assign(new Error("Not Found"), { status: 404 }));
 
 	it("uses an explicit base URL without asking the API", async () => {
-		const getPages = jest.fn();
+		const getPages = vi.fn();
 		await expect(reportUrl({ octokit: octokitWith(getPages), owner: "o", repo: "r", dir: "pr-1", pagesUrl: "https://docs.example/" })).resolves.toBe("https://docs.example/pr-1/");
 		expect(getPages).not.toHaveBeenCalled();
 	});

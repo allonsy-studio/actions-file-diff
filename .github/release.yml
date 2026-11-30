@@ -5,31 +5,23 @@ changelog:
     categories:
         - title: "✨ Features"
           labels:
-              - "feat"
+              - "type: feature"
         - title: "🐛 Bug Fixes"
           labels:
-              - "fix"
+              - "type: fix"
         - title: "⚡ Performance Improvements"
           labels:
-              - "perf"
+              - "type: performance"
         - title: "⏪ Reverts"
           labels:
-              - "revert"
+              - "type: revert"
         - title: "📚 Documentation"
           labels:
-              - "docs"
+              - "type: docs"
         - title: "♻️ Refactoring"
           labels:
-              - "refactor"
+              - "type: refactor"
         - title: "🔧 Maintenance"
           labels:
-              - "chore"
-        - title: "✅ Tests"
-          labels:
-              - "test"
-        - title: "📦 Build System"
-          labels:
-              - "build"
-        - title: "👷 CI"
-          labels:
-              - "ci"
+              - "type: chore"
+              - "dependencies"

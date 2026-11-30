@@ -1,29 +1,18 @@
 {
 	"$schema": "https://docs.renovatebot.com/renovate-schema.json",
 	"baseBranchPatterns": ["main"],
-	"extends": ["config:best-practices", "group:githubArtifactActions"],
-	"labels": ["dependencies", "renovate"],
-	"lockFileMaintenance": {
-		"enabled": true,
-		"extends": ["schedule:monthly"]
-	},
+	"extends": [
+		"config:recommended",
+		"helpers:pinGitHubActionDigests",
+		":widenPeerDependencies",
+		"group:githubArtifactActions"
+	],
+	"labels": [],
 	"osvVulnerabilityAlerts": true,
 	"packageRules": [
 		{
 			"matchDatasources": ["npm"],
 			"minimumReleaseAge": "1 month"
-		},
-		{
-			"groupName": "commitlint ecosystem",
-			"matchPackageNames": ["commitlint", "@commitlint/*"]
-		},
-		{
-			"groupName": "jest ecosystem",
-			"matchPackageNames": ["jest", "ts-jest", "@types/jest", "@jest/*"]
-		},
-		{
-			"groupName": "eslint ecosystem",
-			"matchPackageNames": ["eslint", "typescript-eslint", "@eslint/*", "eslint-plugin-*"]
 		},
 		{
 			"allowedVersions": "/^v?1(\\.\\d+){0,2}$/",
@@ -32,7 +21,10 @@
 			"matchPackageNames": ["changesets/action"]
 		}
 	],
-	"postUpdateOptions": ["yarnDedupeHighest"],
 	"rebaseWhen": "conflicted",
-	"reviewers": ["castastrophe"]
+	"reviewers": ["castastrophe"],
+	"lockFileMaintenance": {
+		"enabled": true,
+		"extends": ["schedule:monthly"]
+	}
 }

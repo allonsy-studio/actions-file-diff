@@ -1,10 +1,15 @@
-import { jest } from "@jest/globals";
+/**
+ * SPDX-License-Identifier: MPL-2.0
+ * Copyright 2025 Allons-y Studio
+ */
+
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 
-import { startFakeGitHub } from "../test/fake-github.js";
-import { run, runUrl } from "./run.js";
+import { startFakeGitHub } from "./fake-github.js";
+import { run, runUrl } from "../src/run.js";
 
 /** A stand-in for `@actions/core` that records what the action does. */
 function makeCore(values) {
@@ -184,7 +189,7 @@ describe("run", () => {
 	});
 
 	it("doesn't touch the API when there is nothing to send", async () => {
-		const spy = jest.fn(() => octokit);
+		const spy = vi.fn(() => octokit);
 		const core = makeCore(inputs({ comment: "false", "visual-diff": "summary" }));
 		await run({ core, context: prContext(), getOctokit: spy, env: {} });
 		expect(spy).not.toHaveBeenCalled();

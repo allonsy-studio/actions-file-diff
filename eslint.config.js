@@ -1,106 +1,34 @@
-import { defineConfig } from "eslint/config";
+import js from "@allons-y/opx-lint-js/eslint.config.js";
+import json from "@allons-y/opx-lint-json/eslint.config.js";
+import md from "@allons-y/opx-lint-md/eslint.config.js";
+import licenseHeader from "eslint-plugin-license-header";
 import globals from "globals";
 
-import js from "@eslint/js";
-import jest from "eslint-plugin-jest";
-import json from "@eslint/json";
-import jsonc from "eslint-plugin-jsonc";
-import markdown from "@eslint/markdown";
-import eslintConfigPrettier from "eslint-config-prettier/flat";
+import header from "./.license-header.js";
 
-export default defineConfig([
+export default [
+	...js,
+	...json,
+	...md,
+	{ ignores: ["dist/**", "coverage/**", "preview/**", ".changeset/**", "CHANGELOG.md"] },
 	{
-		ignores: ["**/node_modules/**", ".yarn/**", ".cache/**", "dist/**", "preview/**", "scripts/template/**"],
+		files: ["src/**/*.js", "test/**/*.js", "scripts/**/*.js"],
+		plugins: { "license-header": licenseHeader },
+		rules: { "license-header/header": ["error", header] },
 	},
 	{
-		files: ["**/*.js"],
-		plugins: { js },
-		extends: ["js/recommended"],
-		languageOptions: {
-			sourceType: "module",
-			globals: globals.node,
-		},
-		rules: {
-			eqeqeq: ["error", "smart"],
-			"no-var": "error",
-			"prefer-const": "error",
-			"no-unused-vars": ["error", { argsIgnorePattern: "^_", varsIgnorePattern: "^_", caughtErrors: "none" }],
-			// Logs should be written through @actions/core & fails via
-			// core.setFailed — never the raw console or a hard process exit.
-			"no-console": "error",
-			"no-process-exit": "error",
-			// Don't let unfinished markers ride along into a published action.
-			"no-warning-comments": ["warn", { terms: ["todo", "fixme", "xxx"], location: "anywhere" }],
-		},
+		// Logs go through @actions/core and failures through core.setFailed.
+		files: ["src/**/*.js"],
+		rules: { "no-console": "error", "no-process-exit": "error" },
 	},
-	// Inlined into the published report page; runs in the browser.
 	{
+		// Inlined into the published report page; runs in the browser.
 		files: ["src/*.client.js"],
 		languageOptions: { sourceType: "script", globals: globals.browser },
 	},
-	// Playwright tests pass functions to the page, so they use browser globals as well as Node's.
 	{
+		// Playwright tests pass functions to the page, so they use browser globals as well as Node's.
 		files: ["test/browser.test.js"],
 		languageOptions: { globals: { ...globals.node, ...globals.browser } },
 	},
-	// Specific to tooling and repository-management scripts.
-	{
-		files: ["scripts/**/*.js"],
-		rules: {
-			"no-console": "off",
-			"no-process-exit": "off",
-			"no-warning-comments": "off",
-		},
-	},
-	{
-		files: ["**/*.test.js"],
-		plugins: { jest },
-		extends: ["jest/recommended"],
-		languageOptions: {
-			globals: jest.environments.globals.globals,
-		},
-	},
-	{
-		// All JSON except package.json, which has its own jsonc block below.
-		files: ["**/*.json"],
-		ignores: ["**/package.json"],
-		plugins: { json },
-		language: "json/json",
-		extends: ["json/recommended"],
-		rules: {
-			"json/sort-keys": [
-				"warn",
-				"asc",
-				{
-					natural: true,
-				},
-			],
-		},
-	},
-	{
-		files: ["package.json"],
-		plugins: { jsonc },
-		language: "jsonc/jsonc",
-		extends: ["jsonc/recommended-with-json"],
-		rules: {
-			"jsonc/sort-keys": [
-				"warn",
-				{
-					pathPattern: "^$",
-					order: ["$schema", "private", "publishConfig", "name", "version", "description", "license", "author", "maintainers", "contributors", "homepage", "funding", "repository", "bugs", "type", "exports", "main", "module", "browser", "man", "preferGlobal", "bin", "files", "directories", "scripts", "config", "sideEffects", "types", "typings", "workspaces", "resolutions", "dependencies", "bundleDependencies", "bundledDependencies", "peerDependencies", "peerDependenciesMeta", "optionalDependencies", "devDependencies", "keywords", "engines", "engineStrict", "os", "cpu", "*", "packageManager"],
-				},
-				{ pathPattern: "^repository$", order: ["type", "url", "directory"] },
-				{ pathPattern: "^vague$", order: { type: "asc" } },
-				{ pathPattern: "^exports$", order: ["."] },
-				{ pathPattern: ".*", order: { type: "asc" } },
-			],
-		},
-	},
-	{
-		files: ["**/*.md"],
-		plugins: { markdown },
-		language: "markdown/gfm",
-		extends: ["markdown/recommended"],
-	},
-	eslintConfigPrettier,
-]);
+];

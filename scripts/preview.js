@@ -1,4 +1,9 @@
 /**
+ * SPDX-License-Identifier: MPL-2.0
+ * Copyright 2025 Allons-y Studio
+ */
+
+/**
  * Builds a local preview of the visual diff page from scripts/preview-fixture.js.
  *
  * Usage:

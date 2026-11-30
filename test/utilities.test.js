@@ -1,9 +1,14 @@
-import { jest } from "@jest/globals";
+/**
+ * SPDX-License-Identifier: MPL-2.0
+ * Copyright 2025 Allons-y Studio
+ */
+
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { mkdtempSync, mkdirSync, symlinkSync, writeFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-import { bytesToSize, fetchFilesAndSizes, globPatterns, mapLimit } from "./utilities.js";
+import { bytesToSize, fetchFilesAndSizes, globPatterns, mapLimit } from "../src/utilities.js";
 
 describe("bytesToSize", () => {
 	it("returns '0' for a zero-byte file", () => {
@@ -81,7 +86,7 @@ describe("globPatterns", () => {
 
 describe("fetchFilesAndSizes", () => {
 	let root;
-	const core = () => ({ info: jest.fn(), warning: jest.fn(), startGroup: jest.fn(), endGroup: jest.fn() });
+	const core = () => ({ info: vi.fn(), warning: vi.fn(), startGroup: vi.fn(), endGroup: vi.fn() });
 
 	beforeEach(() => {
 		root = mkdtempSync(join(tmpdir(), "file-diff-"));

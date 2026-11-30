@@ -14,14 +14,14 @@ yarn install
 
 | Command         | What it does                                      |
 | --------------- | ------------------------------------------------- |
-| `yarn test`     | Run the Jest test suite.                          |
+| `yarn test`     | Run the Vitest test suite.                        |
 | `yarn coverage` | Run tests with coverage. Locally, prints a table. |
-| `yarn lint`     | Run prettier, eslint, and markdownlint.           |
+| `yarn lint`     | Run `opx lint` (JS, JSON, Markdown, headers).     |
 | `yarn format`   | Auto-fix lint and formatting issues.              |
 
 ## Commit conventions
 
-Commits follow [Conventional Commits](https://www.conventionalcommits.org), enforced by commitlint via a pre-commit hook. This keeps the history readable — but commit types no longer drive releases; versioning is handled by changesets (see below).
+Commits follow [Conventional Commits](https://www.conventionalcommits.org), checked by commitlint. This keeps the history readable — but commit types no longer drive releases; versioning is handled by changesets (see below).
 
 ## Releasing with changesets
 

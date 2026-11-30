@@ -1,9 +1,15 @@
+/**
+ * SPDX-License-Identifier: MPL-2.0
+ * Copyright 2025 Allons-y Studio
+ */
+
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-import { MAX_IMAGE_SIZE } from "./changes.js";
-import { compareLines, deltaHtml, hunkData, pairLines, renderHtml, reportFiles, scriptJson } from "./page.js";
+import { MAX_IMAGE_SIZE } from "../src/changes.js";
+import { compareLines, deltaHtml, hunkData, pairLines, renderHtml, reportFiles, scriptJson } from "../src/page.js";
 
 const stats = { added: 1, removed: 1, modified: 1, additions: 3, deletions: 1 };
 const totals = { headTotal: 2048, baseTotal: 1024 };
@@ -97,10 +103,10 @@ describe("hunkData", () => {
 
 describe("scriptJson", () => {
 	it("cannot close the script element or break a line", () => {
-		const text = scriptJson({ x: "</script><!--  " });
+		const text = scriptJson({ x: "</script><!-- \u2028" });
 		expect(text).not.toContain("</script>");
-		expect(text).not.toContain(" ");
-		expect(JSON.parse(text).x).toBe("</script><!--  ");
+		expect(text).not.toContain("\u2028");
+		expect(JSON.parse(text).x).toBe("</script><!-- \u2028");
 	});
 });
 
