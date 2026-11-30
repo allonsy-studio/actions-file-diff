@@ -49,6 +49,10 @@ inputs:
         description: "Regular expressions (one per line) for the changing parts of output filenames, such as content hashes. Each match is replaced before base and head paths are compared, so `index-BxK3a9.js` and `index-Q7pL2m.js` pair as one modified file when one of each matches. Empty matches by path only."
         required: false
         default: ""
+    ignore-patterns:
+        description: "Regular expressions (one per line) for generated text that changes on every build, such as random IDs or inline source maps. Matches are replaced on both sides before text files up to `max-diff-size` are compared and diffed, so a file that differs only in matches is reported as unchanged. Sizes still count the real bytes."
+        required: false
+        default: ""
     rename-threshold:
         description: "Minimum similarity, as a percentage, for pairing a file only on base with a file only on head that has the same extension, as git detects renames. Covers names that are entirely a hash. `0` turns it off."
         required: false

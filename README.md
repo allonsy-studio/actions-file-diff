@@ -111,6 +111,7 @@ If `base-path` is omitted, or the directory does not exist, the action reports h
 | `read-package-json` | no       | `"true"`                  | When `"true"`, a package's `package.json` `main` field overrides `main-file` for that package.                                                                                                                                                                                                          |
 | `extensions`        | no       | —                         | Newline- or comma-separated list of base extensions to report, e.g. `css, js`. Empty reports all files. The `.min`, `.gz` and `.map` layers are stripped before matching, so `index.min.css.gz` counts as `css`.                                                                                        |
 | `normalize-names`   | no       | —                         | Regular expressions, one per line, for the changing parts of output filenames, such as content hashes. Each match is replaced before base and head paths are compared, so `index-BxK3a9.js` and `index-Q7pL2m.js` pair as one modified file. See [Hashed and renamed files](#hashed-and-renamed-files). |
+| `ignore-patterns`   | no       | —                         | Regular expressions, one per line, for generated text that changes on every build, such as random IDs. Matches are replaced on both sides before text files are compared and diffed. See [Random IDs and inline source maps](#random-ids-and-inline-source-maps). |
 | `rename-threshold`  | no       | `50`                      | Minimum similarity, as a percentage, for pairing a file only on base with a file only on head that has the same extension, the way git detects renames. `0` turns it off.                                                                                                                               |
 | `comment`           | no       | `"true"`                  | Whether to post or update the pull request comment.                                                                                                                                                                                                                                                     |
 | `comment-header`    | no       | `## File metrics`         | First line of the comment. Also used to derive the hidden marker that keeps the comment sticky across runs, so use distinct headers if you run the action more than once per pull request.                                                                                                              |
@@ -199,6 +200,22 @@ Content matching compares at most 200 files per side and extension, skips files 
 normalize-names: |
     -[A-Za-z0-9_-]{8}(?=\.)
 ```
+
+### Random IDs and inline source maps
+
+Some builds write different text on every run, even with no source change: WebC's generated IDs (`norn-header-webc-x0DiQ`) and inline source maps that embed a random input name are two examples. Set `ignore-patterns` to the regular expressions that match that text:
+
+```yaml
+ignore-patterns: |
+    (?<=-webc-)[A-Za-z0-9_-]{5}
+    sourceMappingURL=data:application/json;base64,[A-Za-z0-9+/=]+
+```
+
+Each match is replaced with `[ignored]` on both sides before a text file is compared. A file that differs only in matches is left out of the changed files, and the line diff of a file with other changes shows `[ignored]` in place of each match.
+
+- It applies to text files up to `max-diff-size`. Larger and binary files compare byte for byte.
+- Sizes in the table still count the real bytes, so a match that changes length can still show a size change.
+- It needs `visual-diff` set to `summary` or `branch`, which is what lists the changed files.
 
 ### How sizes are counted
 

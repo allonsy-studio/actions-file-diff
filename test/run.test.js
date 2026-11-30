@@ -162,6 +162,14 @@ describe("run", () => {
 		expect(state.outputs["report-url"]).toBe("");
 	});
 
+	it("passes ignore-patterns to the comparison, so files that differ only in matches are unchanged", async () => {
+		put(head, { "packages/foo/dist/index.html": '<nav id="nav-webc-AAAAA">' });
+		put(base, { "packages/foo/dist/index.html": '<nav id="nav-webc-BBBBB">' });
+		await go(inputs({ "ignore-patterns": "(?<=-webc-)[A-Za-z0-9_-]{5}" }));
+		// Only the fixture's edited index.css is left.
+		expect(fake.comments[0].body).toContain("**Changed files**: 1 (0 added, 0 removed, 1 modified)");
+	});
+
 	it("pairs content-hashed files so they compare as modified", async () => {
 		const css = Array.from({ length: 20 }, (_, i) => `.r${i} { color: red; }`).join("\n");
 		put(head, { "packages/foo/dist/bundle/NEWhash.css": `${css}\n.added {}` });

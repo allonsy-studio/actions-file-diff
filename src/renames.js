@@ -31,12 +31,13 @@ const CHUNK = 64;
 const BOUNDARY = /(?<=[\n}])/;
 
 /**
- * Compiles `normalize-names` lines into global regular expressions.
+ * Compiles input lines into global regular expressions.
  * @param {string[]} lines
+ * @param {string} [input] Input name for the error message.
  * @returns {RegExp[]}
  * @throws {Error} Naming the first line that is not a valid pattern.
  */
-export function compileNamePatterns(lines = []) {
+export function compileNamePatterns(lines = [], input = "normalize-names") {
 	return lines
 		.map((line) => String(line ?? "").trim())
 		.filter(Boolean)
@@ -44,7 +45,7 @@ export function compileNamePatterns(lines = []) {
 			try {
 				return new RegExp(line, "g");
 			} catch (error) {
-				throw new Error(`Invalid normalize-names pattern "${line}": ${error.message}`, { cause: error });
+				throw new Error(`Invalid ${input} pattern "${line}": ${error.message}`, { cause: error });
 			}
 		});
 }

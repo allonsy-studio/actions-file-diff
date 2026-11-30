@@ -72,7 +72,7 @@ export async function run({ core, context, getOctokit, env = process.env }) {
 	let summaryMarkdown = "";
 
 	if (inputs.visualDiff !== "none") {
-		changes = await collectChanges({ headMap, baseMap, headRoot: inputs.headPath, baseRoot: inputs.basePath, renames, extensions: inputs.extensions, maxDiffSize: inputs.maxDiffSize, maxDiffLines: inputs.maxDiffLines, core });
+		changes = await collectChanges({ headMap, baseMap, headRoot: inputs.headPath, baseRoot: inputs.basePath, renames, ignorePatterns: inputs.ignorePatterns, extensions: inputs.extensions, maxDiffSize: inputs.maxDiffSize, maxDiffLines: inputs.maxDiffLines, core });
 		const rows = sizeRows(report.sections);
 		const totals = { headTotal: report.headTotal, baseTotal: report.baseTotal };
 
