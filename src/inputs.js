@@ -9,7 +9,7 @@ import { compileNamePatterns, DEFAULT_RENAME_THRESHOLD } from "./renames.js";
 import { DEFAULT_BUILD_DIR, DEFAULT_MAIN_FILE } from "./report.js";
 
 /** Accepted values for the `visual-diff` input. */
-export const VISUAL_DIFF_MODES = ["summary", "branch", "none"];
+export const VISUAL_DIFF_MODES = ["auto", "summary", "branch", "none"];
 
 /** Characters a branch name may use here (a conservative subset of what git allows). */
 const BRANCH_NAME = /^[A-Za-z0-9._-]+(?:\/[A-Za-z0-9._-]+)*$/;
@@ -26,8 +26,9 @@ const BRANCH_NAME = /^[A-Za-z0-9._-]+(?:\/[A-Za-z0-9._-]+)*$/;
  * @property {string} mainFile
  * @property {boolean} readPackageJson
  * @property {string[]} extensions
- * @property {"summary"|"branch"|"none"} visualDiff
+ * @property {"auto"|"summary"|"branch"|"none"} visualDiff
  * @property {string} reportBranch
+ * @property {string} reportPath Empty, or a folder on `reportBranch` without leading or trailing slashes.
  * @property {string} pagesUrl Empty, or a validated http(s) URL.
  * @property {number} maxDiffSize
  * @property {number} maxDiffLines
@@ -54,11 +55,14 @@ export function readInputs(core) {
 		return value;
 	};
 
-	const visualDiff = text("visual-diff", "summary").toLowerCase();
+	const visualDiff = text("visual-diff", "auto").toLowerCase();
 	if (!VISUAL_DIFF_MODES.includes(visualDiff)) throw new Error(`Invalid visual-diff "${visualDiff}"; expected one of: ${VISUAL_DIFF_MODES.join(", ")}.`);
 
 	const reportBranch = text("report-branch", DEFAULT_REPORT_BRANCH);
 	if (!BRANCH_NAME.test(reportBranch) || reportBranch.includes("..") || reportBranch.endsWith(".lock") || reportBranch.endsWith(".")) throw new Error(`Invalid report-branch "${reportBranch}"; use letters, digits, ".", "_", "-" and "/" in a valid git branch name.`);
+
+	const reportPath = text("report-path").replace(/^\/+|\/+$/g, "");
+	if (reportPath && (!BRANCH_NAME.test(reportPath) || reportPath.split("/").some((part) => part === "." || part === ".."))) throw new Error(`Invalid report-path "${reportPath}"; use folder names of letters, digits, ".", "_" and "-", separated by "/".`);
 
 	const renameThreshold = count("rename-threshold", DEFAULT_RENAME_THRESHOLD);
 	if (renameThreshold > 100) throw new Error(`Invalid rename-threshold "${renameThreshold}"; expected a percentage from 0 to 100.`);
@@ -87,6 +91,7 @@ export function readInputs(core) {
 		extensions: core.getMultilineInput("extensions", { trimWhitespace: true }),
 		visualDiff,
 		reportBranch,
+		reportPath,
 		pagesUrl,
 		maxDiffSize: count("max-diff-size", DEFAULT_MAX_DIFF_SIZE),
 		maxDiffLines: count("max-diff-lines", DEFAULT_MAX_DIFF_LINES),

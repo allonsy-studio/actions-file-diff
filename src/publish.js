@@ -53,6 +53,26 @@ export async function reportUrl({ octokit, owner, repo, dir, pagesUrl }) {
 }
 
 /**
+ * The Pages URL when GitHub Pages serves `branch` from its root, else undefined.
+ * Any API error (no Pages site, or a token that can't read it) counts as not served.
+ * @param {object} options
+ * @param {object} options.octokit
+ * @param {string} options.owner
+ * @param {string} options.repo
+ * @param {string} options.branch
+ * @returns {Promise<string|undefined>}
+ */
+export async function pagesServing({ octokit, owner, repo, branch }) {
+	try {
+		const { data } = await octokit.rest.repos.getPages({ owner, repo });
+		const served = data.build_type !== "workflow" && data.source?.branch === branch && (data.source?.path ?? "/") === "/";
+		return served ? data.html_url : undefined;
+	} catch {
+		return undefined;
+	}
+}
+
+/**
  * Whether an Octokit error is an HTTP status.
  * @param {unknown} error
  * @param {number} status
@@ -83,12 +103,17 @@ async function branchHead({ git, owner, repo, branch }) {
  * @throws {Error} When GitHub truncates a listing, since stale files would be missed.
  */
 async function staleEntries({ git, owner, repo, baseTree, dir, keep }) {
-	const root = (await git.getTree({ owner, repo, tree_sha: baseTree })).data;
-	if (root.truncated) throw new Error("The report branch has too many top-level entries to list.");
-	const entry = root.tree.find(({ path, type }) => path === dir && type === "tree");
-	if (!entry) return [];
+	// Walk one level at a time, so a nested `dir` never lists the rest of the branch.
+	let sha = baseTree;
+	for (const part of dir.split("/")) {
+		const level = (await git.getTree({ owner, repo, tree_sha: sha })).data;
+		if (level.truncated) throw new Error("The report branch has too many entries in one folder to list.");
+		const entry = level.tree.find(({ path, type }) => path === part && type === "tree");
+		if (!entry) return [];
+		sha = entry.sha;
+	}
 
-	const listing = (await git.getTree({ owner, repo, tree_sha: entry.sha, recursive: "true" })).data;
+	const listing = (await git.getTree({ owner, repo, tree_sha: sha, recursive: "true" })).data;
 	if (listing.truncated) throw new Error(`${dir}/ has too many files to list on the report branch.`);
 	return listing.tree
 		.filter(({ type }) => type === "blob")
@@ -103,7 +128,9 @@ async function staleEntries({ git, owner, repo, baseTree, dir, keep }) {
  *
  * Each run writes a single parentless commit and moves the branch to it, so
  * older versions of a report become unreachable instead of piling up in history.
- * The branch is created (with `.nojekyll`) when missing.
+ * With `keepHistory`, for a branch shared with a site, it adds a normal commit
+ * instead and never force-moves the branch. The branch is created (with
+ * `.nojekyll`) when missing.
  *
  * The branch is re-read just before it is moved, and the run starts over from
  * the new tree if another run moved it first. A run that lands inside the few
@@ -117,10 +144,11 @@ async function staleEntries({ git, owner, repo, baseTree, dir, keep }) {
  * @param {string} options.dir
  * @param {ReportFile[]} options.files
  * @param {string} options.message
+ * @param {boolean} [options.keepHistory] Add a normal commit instead of replacing the branch.
  * @param {(attempt: number) => Promise<void>} [options.delay] Wait before a retry.
  * @returns {Promise<string|undefined>} New commit SHA, or undefined when nothing changed.
  */
-export async function publishToBranch({ octokit, owner, repo, branch, dir, files, message, delay = defaultDelay }) {
+export async function publishToBranch({ octokit, owner, repo, branch, dir, files, message, keepHistory = false, delay = defaultDelay }) {
 	const { git } = octokit.rest;
 	const target = { git, owner, repo, branch };
 
@@ -147,17 +175,17 @@ export async function publishToBranch({ octokit, owner, repo, branch, dir, files
 			tree = (await git.createTree({ owner, repo, tree: [...blobs, { path: ".nojekyll", mode: "100644", type: "blob", sha: nojekyll }] })).data.sha;
 		}
 
-		const commit = (await git.createCommit({ owner, repo, message, tree, parents: [] })).data.sha;
+		const commit = (await git.createCommit({ owner, repo, message, tree, parents: keepHistory && parent ? [parent] : [] })).data.sha;
 
 		// Another run moved the branch while this one worked: rebuild from its tree.
 		const moved = (await branchHead(target)) !== parent;
 		if (!moved) {
 			try {
-				if (parent) await git.updateRef({ owner, repo, ref: `heads/${branch}`, sha: commit, force: true });
+				if (parent) await git.updateRef({ owner, repo, ref: `heads/${branch}`, sha: commit, force: !keepHistory });
 				else await git.createRef({ owner, repo, ref: `refs/heads/${branch}`, sha: commit });
 				return commit;
 			} catch (error) {
-				// createRef fails with 422 when a concurrent run created the branch first.
+				// 422: a concurrent run created the branch first, or moved it (no fast-forward).
 				if (!isStatus(error, 422)) throw error;
 			}
 		}

@@ -6,7 +6,7 @@
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { startFakeGitHub } from "./fake-github.js";
-import { publishToBranch, reportDir, reportUrl } from "../src/publish.js";
+import { pagesServing, publishToBranch, reportDir, reportUrl } from "../src/publish.js";
 
 const noDelay = async () => {};
 const page = (content) => ({ path: "index.html", content });
@@ -37,6 +37,20 @@ describe("reportUrl", () => {
 	it("falls back to the default Pages URL", async () => {
 		await expect(reportUrl({ octokit: octokitWith(notFound), owner: "o", repo: "r", dir: "pr-1" })).resolves.toBe("https://o.github.io/r/pr-1/");
 		await expect(reportUrl({ octokit: octokitWith(notFound), owner: "o", repo: "o.github.io", dir: "pr-1" })).resolves.toBe("https://o.github.io/pr-1/");
+	});
+});
+
+describe("pagesServing", () => {
+	const octokitWith = (getPages) => ({ rest: { repos: { getPages } } });
+	const served = (data) => pagesServing({ octokit: octokitWith(async () => ({ data })), owner: "o", repo: "r", branch: "gh-pages" });
+
+	it("returns the Pages URL only when Pages serves the branch from its root", async () => {
+		await expect(served({ html_url: "https://o.github.io/r/", build_type: "legacy", source: { branch: "gh-pages", path: "/" } })).resolves.toBe("https://o.github.io/r/");
+		await expect(served({ html_url: "u", build_type: "legacy", source: { branch: "main", path: "/" } })).resolves.toBeUndefined();
+		await expect(served({ html_url: "u", build_type: "legacy", source: { branch: "gh-pages", path: "/docs" } })).resolves.toBeUndefined();
+		await expect(served({ html_url: "u", build_type: "workflow", source: { branch: "gh-pages", path: "/" } })).resolves.toBeUndefined();
+		const missing = Object.assign(new Error("Not Found"), { status: 404 });
+		await expect(pagesServing({ octokit: octokitWith(async () => Promise.reject(missing)), owner: "o", repo: "r", branch: "gh-pages" })).resolves.toBeUndefined();
 	});
 });
 
@@ -82,6 +96,22 @@ describe("publishToBranch", () => {
 		await publish("pr-2", [page("v3")]);
 		expect(fake.history("reports")).toBe(1);
 		expect(fake.commit("reports").parents).toEqual([]);
+	});
+
+	it("adds normal commits in a nested folder and leaves the rest of a shared branch alone", async () => {
+		fake.commitDirect("reports", { "index.html": "site", "preview/7/index.html": "preview" });
+		const site = fake.head("reports");
+		const shared = (dir, files) => publishToBranch({ ...options(), dir, files, keepHistory: true });
+
+		await shared("file-diff/pr-1", [page("v1"), { path: "images/head/old.png", content: "old" }]);
+		await shared("file-diff/pr-1", [page("v2")]);
+		expect(fake.files("reports")).toEqual({ "index.html": "site", "preview/7/index.html": "preview", "file-diff/pr-1/index.html": "v2" });
+		expect(fake.history("reports")).toBe(3);
+
+		await shared("file-diff/pr-1", []);
+		expect(fake.files("reports")).toEqual({ "index.html": "site", "preview/7/index.html": "preview" });
+		expect(fake.commit("reports").parents).not.toEqual([]);
+		expect(site).not.toBe(fake.head("reports"));
 	});
 
 	it("removes a directory when given no files and does nothing when there is nothing to remove", async () => {
