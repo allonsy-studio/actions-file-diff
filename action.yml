@@ -59,13 +59,17 @@ inputs:
         default: "50"
 
     visual-diff:
-        description: "Where to publish the visual diff (size chart, line diffs and changed images) linked from the comment. Line diffs need git on the PATH. `summary` writes collapsible sections to the job summary and links the run. `branch` also commits a tabbed HTML page to `report-branch` (needs contents write permission and GitHub Pages). `none` turns it off."
+        description: "Where to publish the visual diff (size chart, line diffs and changed images) linked from the comment. Line diffs need git on the PATH. `auto` acts as `branch` when GitHub Pages already serves `report-branch` from its root, and as `summary` otherwise. `summary` writes collapsible sections to the job summary and links the run. `branch` also commits a tabbed HTML page to `report-branch` (needs contents write permission and GitHub Pages). `none` turns it off."
         required: false
-        default: "summary"
+        default: "auto"
     report-branch:
-        description: Branch the HTML report is committed to when `visual-diff` is `branch`. Created as an orphan branch when missing, and kept to a single commit.
+        description: Branch the HTML report is committed to when `visual-diff` is `branch`. Created as an orphan branch when missing, and kept to a single commit unless `report-path` is set.
         required: false
         default: "file-diff-reports"
+    report-path:
+        description: Folder on `report-branch` that holds the reports, such as `file-diff` on a `gh-pages` branch that also serves a site. When set, reports are added as normal commits and the rest of the branch is left alone.
+        required: false
+        default: ""
     pages-url:
         description: Base URL that serves `report-branch`. Defaults to the repository's GitHub Pages URL.
         required: false

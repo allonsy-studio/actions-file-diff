@@ -7,7 +7,7 @@ import { collectChanges } from "./changes.js";
 import { COMMENT_LIMIT, upsertComment } from "./comment.js";
 import { readInputs } from "./inputs.js";
 import { reportFiles } from "./page.js";
-import { publishToBranch, reportDir, reportUrl } from "./publish.js";
+import { pagesServing, publishToBranch, reportDir, reportUrl } from "./publish.js";
 import { renderStats, renderSummaryMarkdown, sizeRows, SUMMARY_BUDGET } from "./render.js";
 import { matchRenames } from "./renames.js";
 import { buildReport, commentMarker } from "./report.js";
@@ -40,16 +40,27 @@ export function runUrl(env) {
 export async function run({ core, context, getOctokit, env = process.env }) {
 	const inputs = readInputs(core);
 	const pullRequest = context.payload.pull_request;
-	const dir = reportDir({ pullNumber: pullRequest?.number, sha: pullRequest?.head?.sha ?? context.sha });
+	const dir = [inputs.reportPath, reportDir({ pullNumber: pullRequest?.number, sha: pullRequest?.head?.sha ?? context.sha })].filter(Boolean).join("/");
+	const keepHistory = Boolean(inputs.reportPath);
 
 	let client;
 	/** One authenticated client, created only when something needs the API. */
 	const octokit = () => (client ??= getOctokit(inputs.token));
 
+	// `auto` publishes only where Pages already serves the report branch, so it never creates one.
+	let visualDiff = inputs.visualDiff;
+	let pagesUrl = inputs.pagesUrl;
+	if (visualDiff === "auto") {
+		const served = await pagesServing({ octokit: octokit(), ...context.repo, branch: inputs.reportBranch });
+		visualDiff = served ? "branch" : "summary";
+		pagesUrl ||= served ?? "";
+		core.info(served ? `GitHub Pages serves ${inputs.reportBranch}; publishing the visual diff there.` : `GitHub Pages doesn't serve ${inputs.reportBranch}; writing the visual diff to the job summary.`);
+	}
+
 	// A closed pull request only needs its published report removed.
-	if (inputs.visualDiff === "branch" && pullRequest && context.payload.action === "closed") {
+	if (visualDiff === "branch" && pullRequest && context.payload.action === "closed") {
 		const { owner, repo } = context.repo;
-		const sha = await publishToBranch({ octokit: octokit(), owner, repo, branch: inputs.reportBranch, dir, files: [], message: `chore: remove file diff report for #${pullRequest.number}` });
+		const sha = await publishToBranch({ octokit: octokit(), owner, repo, branch: inputs.reportBranch, dir, files: [], keepHistory, message: `chore: remove file diff report for #${pullRequest.number}` });
 		core.info(sha ? `Removed ${dir}/ from ${inputs.reportBranch}.` : `Nothing to remove for ${dir}/ on ${inputs.reportBranch}.`);
 		return;
 	}
@@ -63,7 +74,7 @@ export async function run({ core, context, getOctokit, env = process.env }) {
 	if (renames.size > 0) core.info(`Matched ${renames.size} renamed file${renames.size === 1 ? "" : "s"} between base and head.`);
 
 	// Content decides what changed, so a same-size edit counts and ignored noise doesn't.
-	const visual = inputs.visualDiff !== "none";
+	const visual = visualDiff !== "none";
 	const changes = await collectChanges({ headMap, baseMap, headRoot: inputs.headPath, baseRoot: inputs.basePath, renames, ignorePatterns: inputs.ignorePatterns, extensions: inputs.extensions, maxDiffSize: inputs.maxDiffSize, maxDiffLines: inputs.maxDiffLines, diffs: visual, core });
 
 	const reportOptions = { headMap, baseMap, hasBase, changed: changes.changed, rootPath: inputs.headPath, buildDir: inputs.buildDir, mainFile: inputs.mainFile, readPackageJson: inputs.readPackageJson, extensions: inputs.extensions, core };
@@ -84,13 +95,13 @@ export async function run({ core, context, getOctokit, env = process.env }) {
 		const rows = sizeRows(report.sections);
 		const totals = { headTotal: report.headTotal, baseTotal: report.baseTotal };
 
-		if (inputs.visualDiff === "branch") {
+		if (visualDiff === "branch") {
 			try {
 				const { owner, repo } = context.repo;
 				const where = pullRequest ? `${owner}/${repo}#${pullRequest.number}` : `${owner}/${repo}`;
 				const files = reportFiles({ title: inputs.commentHeader.replace(/^#+\s*/, "") || "File metrics", rows, hasBase, changes, totals, context: `${where} @ ${(pullRequest?.head?.sha ?? context.sha ?? "").slice(0, 7)}` });
-				await publishToBranch({ octokit: octokit(), owner, repo, branch: inputs.reportBranch, dir, files, message: `chore: file diff report for ${pullRequest ? `#${pullRequest.number}` : dir}` });
-				link = await reportUrl({ octokit: octokit(), owner, repo, dir, pagesUrl: inputs.pagesUrl });
+				await publishToBranch({ octokit: octokit(), owner, repo, branch: inputs.reportBranch, dir, files, keepHistory, message: `chore: file diff report for ${pullRequest ? `#${pullRequest.number}` : dir}` });
+				link = await reportUrl({ octokit: octokit(), owner, repo, dir, pagesUrl });
 				published = true;
 				core.info(`Published the visual diff to ${inputs.reportBranch}/${dir}/ (${link}).`);
 			} catch (error) {

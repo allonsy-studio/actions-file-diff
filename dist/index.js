@@ -28793,6 +28793,15 @@ async function reportUrl({ octokit, owner, repo, dir, pagesUrl }) {
   }
   return `${String(base).replace(/\/+$/, "")}/${dir}/`;
 }
+async function pagesServing({ octokit, owner, repo, branch }) {
+  try {
+    const { data } = await octokit.rest.repos.getPages({ owner, repo });
+    const served = data.build_type !== "workflow" && data.source?.branch === branch && (data.source?.path ?? "/") === "/";
+    return served ? data.html_url : void 0;
+  } catch {
+    return void 0;
+  }
+}
 var isStatus = (error2, status) => error2?.status === status;
 var defaultDelay = (attempt) => new Promise((resolve2) => setTimeout(resolve2, 200 * attempt + Math.random() * 300));
 async function branchHead({ git, owner, repo, branch }) {
@@ -28804,15 +28813,19 @@ async function branchHead({ git, owner, repo, branch }) {
   }
 }
 async function staleEntries({ git, owner, repo, baseTree, dir, keep }) {
-  const root = (await git.getTree({ owner, repo, tree_sha: baseTree })).data;
-  if (root.truncated) throw new Error("The report branch has too many top-level entries to list.");
-  const entry = root.tree.find(({ path: path11, type }) => path11 === dir && type === "tree");
-  if (!entry) return [];
-  const listing = (await git.getTree({ owner, repo, tree_sha: entry.sha, recursive: "true" })).data;
+  let sha = baseTree;
+  for (const part of dir.split("/")) {
+    const level = (await git.getTree({ owner, repo, tree_sha: sha })).data;
+    if (level.truncated) throw new Error("The report branch has too many entries in one folder to list.");
+    const entry = level.tree.find(({ path: path11, type }) => path11 === part && type === "tree");
+    if (!entry) return [];
+    sha = entry.sha;
+  }
+  const listing = (await git.getTree({ owner, repo, tree_sha: sha, recursive: "true" })).data;
   if (listing.truncated) throw new Error(`${dir}/ has too many files to list on the report branch.`);
   return listing.tree.filter(({ type }) => type === "blob").map(({ path: path11 }) => `${dir}/${path11}`).filter((path11) => !keep.has(path11)).map((path11) => ({ path: path11, mode: "100644", type: "blob", sha: null }));
 }
-async function publishToBranch({ octokit, owner, repo, branch, dir, files, message, delay = defaultDelay }) {
+async function publishToBranch({ octokit, owner, repo, branch, dir, files, message, keepHistory = false, delay = defaultDelay }) {
   const { git } = octokit.rest;
   const target = { git, owner, repo, branch };
   const blobs = await mapLimit(files, UPLOAD_CONCURRENCY, async ({ path: path11, content }) => {
@@ -28834,11 +28847,11 @@ async function publishToBranch({ octokit, owner, repo, branch, dir, files, messa
       const nojekyll = (await git.createBlob({ owner, repo, content: "", encoding: "utf-8" })).data.sha;
       tree = (await git.createTree({ owner, repo, tree: [...blobs, { path: ".nojekyll", mode: "100644", type: "blob", sha: nojekyll }] })).data.sha;
     }
-    const commit = (await git.createCommit({ owner, repo, message, tree, parents: [] })).data.sha;
+    const commit = (await git.createCommit({ owner, repo, message, tree, parents: keepHistory && parent ? [parent] : [] })).data.sha;
     const moved = await branchHead(target) !== parent;
     if (!moved) {
       try {
-        if (parent) await git.updateRef({ owner, repo, ref: `heads/${branch}`, sha: commit, force: true });
+        if (parent) await git.updateRef({ owner, repo, ref: `heads/${branch}`, sha: commit, force: !keepHistory });
         else await git.createRef({ owner, repo, ref: `refs/heads/${branch}`, sha: commit });
         return commit;
       } catch (error2) {
@@ -28964,7 +28977,7 @@ function matchRenames({ headMap, baseMap, headRoot, baseRoot, normalizeNames = [
 }
 
 // src/inputs.js
-var VISUAL_DIFF_MODES = ["summary", "branch", "none"];
+var VISUAL_DIFF_MODES = ["auto", "summary", "branch", "none"];
 var BRANCH_NAME = /^[A-Za-z0-9._-]+(?:\/[A-Za-z0-9._-]+)*$/;
 function readInputs(core) {
   const text = (name, fallback = "") => core.getInput(name).trim() || fallback;
@@ -28976,10 +28989,12 @@ function readInputs(core) {
     if (!Number.isSafeInteger(value) || value < 0) throw new Error(`Invalid ${name} "${raw}"; expected a whole number of 0 or more.`);
     return value;
   };
-  const visualDiff = text("visual-diff", "summary").toLowerCase();
+  const visualDiff = text("visual-diff", "auto").toLowerCase();
   if (!VISUAL_DIFF_MODES.includes(visualDiff)) throw new Error(`Invalid visual-diff "${visualDiff}"; expected one of: ${VISUAL_DIFF_MODES.join(", ")}.`);
   const reportBranch = text("report-branch", DEFAULT_REPORT_BRANCH);
   if (!BRANCH_NAME.test(reportBranch) || reportBranch.includes("..") || reportBranch.endsWith(".lock") || reportBranch.endsWith(".")) throw new Error(`Invalid report-branch "${reportBranch}"; use letters, digits, ".", "_", "-" and "/" in a valid git branch name.`);
+  const reportPath = text("report-path").replace(/^\/+|\/+$/g, "");
+  if (reportPath && (!BRANCH_NAME.test(reportPath) || reportPath.split("/").some((part) => part === "." || part === ".."))) throw new Error(`Invalid report-path "${reportPath}"; use folder names of letters, digits, ".", "_" and "-", separated by "/".`);
   const renameThreshold = count("rename-threshold", DEFAULT_RENAME_THRESHOLD);
   if (renameThreshold > 100) throw new Error(`Invalid rename-threshold "${renameThreshold}"; expected a percentage from 0 to 100.`);
   const pagesUrl = text("pages-url");
@@ -29005,6 +29020,7 @@ function readInputs(core) {
     extensions: core.getMultilineInput("extensions", { trimWhitespace: true }),
     visualDiff,
     reportBranch,
+    reportPath,
     pagesUrl,
     maxDiffSize: count("max-diff-size", DEFAULT_MAX_DIFF_SIZE),
     maxDiffLines: count("max-diff-lines", DEFAULT_MAX_DIFF_LINES),
@@ -31006,12 +31022,21 @@ function runUrl(env) {
 async function run({ core, context: context3, getOctokit: getOctokit2, env = process.env }) {
   const inputs = readInputs(core);
   const pullRequest = context3.payload.pull_request;
-  const dir = reportDir({ pullNumber: pullRequest?.number, sha: pullRequest?.head?.sha ?? context3.sha });
+  const dir = [inputs.reportPath, reportDir({ pullNumber: pullRequest?.number, sha: pullRequest?.head?.sha ?? context3.sha })].filter(Boolean).join("/");
+  const keepHistory = Boolean(inputs.reportPath);
   let client;
   const octokit = () => client ??= getOctokit2(inputs.token);
-  if (inputs.visualDiff === "branch" && pullRequest && context3.payload.action === "closed") {
+  let visualDiff = inputs.visualDiff;
+  let pagesUrl = inputs.pagesUrl;
+  if (visualDiff === "auto") {
+    const served = await pagesServing({ octokit: octokit(), ...context3.repo, branch: inputs.reportBranch });
+    visualDiff = served ? "branch" : "summary";
+    pagesUrl ||= served ?? "";
+    core.info(served ? `GitHub Pages serves ${inputs.reportBranch}; publishing the visual diff there.` : `GitHub Pages doesn't serve ${inputs.reportBranch}; writing the visual diff to the job summary.`);
+  }
+  if (visualDiff === "branch" && pullRequest && context3.payload.action === "closed") {
     const { owner, repo } = context3.repo;
-    const sha = await publishToBranch({ octokit: octokit(), owner, repo, branch: inputs.reportBranch, dir, files: [], message: `chore: remove file diff report for #${pullRequest.number}` });
+    const sha = await publishToBranch({ octokit: octokit(), owner, repo, branch: inputs.reportBranch, dir, files: [], keepHistory, message: `chore: remove file diff report for #${pullRequest.number}` });
     core.info(sha ? `Removed ${dir}/ from ${inputs.reportBranch}.` : `Nothing to remove for ${dir}/ on ${inputs.reportBranch}.`);
     return;
   }
@@ -31020,7 +31045,7 @@ async function run({ core, context: context3, getOctokit: getOctokit2, env = pro
   const { baseMap, renames, timedOut } = hasBase ? matchRenames({ headMap, baseMap: measuredBase, headRoot: inputs.headPath, baseRoot: inputs.basePath, normalizeNames: inputs.normalizeNames, threshold: inputs.renameThreshold }) : { baseMap: measuredBase, renames: /* @__PURE__ */ new Map(), timedOut: false };
   if (timedOut) core.warning("Stopped matching renamed files after 30 seconds; some may show as added and removed. Add normalize-names patterns or narrow file-glob-pattern.");
   if (renames.size > 0) core.info(`Matched ${renames.size} renamed file${renames.size === 1 ? "" : "s"} between base and head.`);
-  const visual = inputs.visualDiff !== "none";
+  const visual = visualDiff !== "none";
   const changes = await collectChanges({ headMap, baseMap, headRoot: inputs.headPath, baseRoot: inputs.basePath, renames, ignorePatterns: inputs.ignorePatterns, extensions: inputs.extensions, maxDiffSize: inputs.maxDiffSize, maxDiffLines: inputs.maxDiffLines, diffs: visual, core });
   const reportOptions = { headMap, baseMap, hasBase, changed: changes.changed, rootPath: inputs.headPath, buildDir: inputs.buildDir, mainFile: inputs.mainFile, readPackageJson: inputs.readPackageJson, extensions: inputs.extensions, core };
   const report = buildReport(reportOptions);
@@ -31036,13 +31061,13 @@ async function run({ core, context: context3, getOctokit: getOctokit2, env = pro
   if (visual) {
     const rows = sizeRows(report.sections);
     const totals = { headTotal: report.headTotal, baseTotal: report.baseTotal };
-    if (inputs.visualDiff === "branch") {
+    if (visualDiff === "branch") {
       try {
         const { owner, repo } = context3.repo;
         const where = pullRequest ? `${owner}/${repo}#${pullRequest.number}` : `${owner}/${repo}`;
         const files = reportFiles({ title: inputs.commentHeader.replace(/^#+\s*/, "") || "File metrics", rows, hasBase, changes, totals, context: `${where} @ ${(pullRequest?.head?.sha ?? context3.sha ?? "").slice(0, 7)}` });
-        await publishToBranch({ octokit: octokit(), owner, repo, branch: inputs.reportBranch, dir, files, message: `chore: file diff report for ${pullRequest ? `#${pullRequest.number}` : dir}` });
-        link = await reportUrl({ octokit: octokit(), owner, repo, dir, pagesUrl: inputs.pagesUrl });
+        await publishToBranch({ octokit: octokit(), owner, repo, branch: inputs.reportBranch, dir, files, keepHistory, message: `chore: file diff report for ${pullRequest ? `#${pullRequest.number}` : dir}` });
+        link = await reportUrl({ octokit: octokit(), owner, repo, dir, pagesUrl });
         published = true;
         core.info(`Published the visual diff to ${inputs.reportBranch}/${dir}/ (${link}).`);
       } catch (error2) {

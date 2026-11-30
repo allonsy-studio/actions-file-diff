@@ -25,9 +25,10 @@ const sha1 = (...parts) => {
  * @param {object} [options]
  * @param {number} [options.truncateAt] Recursive tree listings longer than this come back truncated.
  * @param {string} [options.pagesUrl] `html_url` for GET /pages; 404 when omitted.
+ * @param {object} [options.pages] Full GET /pages body; overrides `pagesUrl`.
  * @returns {Promise<FakeGitHub>}
  */
-export async function startFakeGitHub({ truncateAt = Infinity, pagesUrl } = {}) {
+export async function startFakeGitHub({ truncateAt = Infinity, pagesUrl, pages = pagesUrl ? { html_url: pagesUrl } : undefined } = {}) {
 	/** @type {Map<string, { type: "blob", content: Buffer } | { type: "tree", entries: Map<string, { type: string, mode: string, sha: string }> } | { type: "commit", tree: string, parents: string[], message: string }>} */
 	const objects = new Map();
 	/** Ref name (`heads/main`) → commit sha. */
@@ -153,7 +154,7 @@ export async function startFakeGitHub({ truncateAt = Infinity, pagesUrl } = {}) 
 			refs.set(m[1], body.sha);
 			return ok({ ref: `refs/${m[1]}`, object: { sha: body.sha } });
 		}
-		if (method === "GET" && match(/\/pages$/)) return pagesUrl ? ok({ html_url: pagesUrl }) : ok({ message: "Not Found" }, 404);
+		if (method === "GET" && match(/\/pages$/)) return pages ? ok(pages) : ok({ message: "Not Found" }, 404);
 		if (method === "GET" && (m = match(/\/issues\/(\d+)\/comments$/))) return ok(comments.filter((c) => c.issue === Number(m[1])));
 		if (method === "POST" && (m = match(/\/issues\/(\d+)\/comments$/))) {
 			const comment = { id: comments.length + 1, issue: Number(m[1]), body: body.body, user: { type: "Bot" } };

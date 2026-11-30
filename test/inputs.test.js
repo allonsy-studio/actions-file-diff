@@ -34,8 +34,9 @@ describe("readInputs", () => {
 			mainFile: "index.js",
 			readPackageJson: true,
 			extensions: [],
-			visualDiff: "summary",
+			visualDiff: "auto",
 			reportBranch: "file-diff-reports",
+			reportPath: "",
 			pagesUrl: "",
 			maxDiffSize: 256 * 1024,
 			maxDiffLines: 20000,
@@ -60,6 +61,8 @@ describe("readInputs", () => {
 		[{ "report-branch": "a..b" }, /Invalid report-branch/],
 		[{ "report-branch": "/leading" }, /Invalid report-branch/],
 		[{ "report-branch": "ends.lock" }, /Invalid report-branch/],
+		[{ "report-path": "a/../b" }, /Invalid report-path/],
+		[{ "report-path": "has space" }, /Invalid report-path/],
 		[{ "pages-url": "not a url" }, /Invalid pages-url/],
 		[{ "pages-url": "javascript:alert(1)" }, /Invalid pages-url/],
 		[{ comment: "maybe" }, /YAML 1.2/],
@@ -80,7 +83,11 @@ describe("readInputs", () => {
 		expect(readInputs(coreWith({ "ignore-patterns": "(?<=-webc-)[A-Za-z0-9_-]{5}" })).ignorePatterns.map(String)).toEqual(["/(?<=-webc-)[A-Za-z0-9_-]{5}/g"]);
 	});
 
+	it("trims slashes from report-path", () => {
+		expect(readInputs(coreWith({ "report-path": "/file-diff/reports/" })).reportPath).toBe("file-diff/reports");
+	});
+
 	it("lists the visual-diff modes", () => {
-		expect(VISUAL_DIFF_MODES).toEqual(["summary", "branch", "none"]);
+		expect(VISUAL_DIFF_MODES).toEqual(["auto", "summary", "branch", "none"]);
 	});
 });

@@ -110,6 +110,25 @@ describe("run", () => {
 		expect(fake.comments[0].body).toContain("**Changed files**: none");
 	});
 
+	it("in auto mode, publishes into report-path when Pages serves the branch, and writes only the summary otherwise", async () => {
+		const values = inputs({ "report-branch": "gh-pages", "report-path": "file-diff" });
+		await go(values, { env: { GITHUB_REPOSITORY: "o/r", GITHUB_RUN_ID: "9" } });
+		expect(fake.head("gh-pages")).toBeUndefined();
+		expect(fake.comments[0].body).toContain("📝 [Size and line diffs in the job summary]");
+
+		await fake.close();
+		fake = await startFakeGitHub({ pages: { html_url: "https://o.github.io/r/", build_type: "legacy", source: { branch: "gh-pages", path: "/" } } });
+		octokit = getOctokit("t", { baseUrl: fake.url });
+		fake.commitDirect("gh-pages", { "index.html": "site" });
+		const state = await go(values);
+		expect(state.outputs["report-url"]).toBe("https://o.github.io/r/file-diff/pr-7/");
+		expect(Object.keys(fake.files("gh-pages")).sort()).toEqual(["file-diff/pr-7/index.html", "index.html"]);
+		expect(fake.history("gh-pages")).toBe(2);
+
+		await go(values, { context: prContext({ action: "closed" }) });
+		expect(fake.files("gh-pages")).toEqual({ "index.html": "site" });
+	});
+
 	it("reports a same-size content change as changed", async () => {
 		put(head, { "packages/foo/dist/index.css": "b\n" });
 		const state = await go(inputs({ "visual-diff": "none", comment: "false" }));
