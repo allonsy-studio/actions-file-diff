@@ -339,11 +339,6 @@ describe("buildReport", () => {
 		expect(sameSize.text).toContain("✅ **No change in total size**");
 		expect(sameSize.text).not.toContain("No changes detected");
 
-		// Minified siblings aren't compared by content, so their size still counts.
-		const minified = buildReport({ headMap: HEAD, baseMap: new Map([...HEAD, ["packages/foo/dist/index.min.css", 40]]), changed: new Set() });
-		expect(minified.hasChanged).toBe(true);
-		expect(minified.sections.map((s) => s.name)).toEqual(["foo"]);
-
 		const ignored = buildReport({ headMap: HEAD, baseMap: new Map([...HEAD, ["packages/bar/dist/index.js", 5100]]), changed: new Set() });
 		expect(ignored.hasChanged).toBe(false);
 		expect(ignored.text).toContain("🎉 No changes detected in any packages");

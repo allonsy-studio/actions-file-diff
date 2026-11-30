@@ -214,8 +214,9 @@ ignore-patterns: |
 Each match is replaced with `[ignored]` on both sides before a text file is compared. A file that differs only in matches is left out of the changed files, and the line diff of a file with other changes shows `[ignored]` in place of each match.
 
 - It applies to text files up to `max-diff-size`. Larger and binary files compare byte for byte.
+- Minified copies and source maps (`.min.*`, `.map`) are compared the same way, though they get no line diff of their own.
+- Compressed copies (`.gz`, `.br`, `.zst`) count as changed only when the file they compress did, so recompression alone is not a change. One without an uncompressed copy compares byte for byte.
 - Sizes in the table still count the real bytes, so a match that changes length can still show a size change.
-- It needs `visual-diff` set to `summary` or `branch`, which is what lists the changed files.
 
 ### How sizes are counted
 

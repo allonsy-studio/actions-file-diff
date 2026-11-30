@@ -217,6 +217,34 @@ describe("collectChanges", () => {
 		expect(Object.fromEntries(text.map(({ file, skipped }) => [file, skipped]))).toEqual({ "dist/bin.txt": "binary file", "dist/edit.txt": undefined, "dist/gone.txt": "unreadable (ENOENT)" });
 	});
 
+	it("compares derived files by content after ignore-patterns, and lets compressed copies follow their source", async () => {
+		const ignorePatterns = [/(?<=-webc-)[A-Za-z0-9_-]{5}/g];
+		const headMap = tree(head, {
+			"dist/a.js": "a\n",
+			"dist/a.js.map": '{"x":"p-webc-AAAAA"}',
+			"dist/a.js.gz": "zz1",
+			"dist/b.min.js": "b2\n",
+			"dist/b.min.js.br": "yy1",
+			"dist/c.css.map": "c2",
+			"dist/lone.gz": "g1",
+		});
+		const baseMap = tree(base, {
+			"dist/a.js": "a\n",
+			"dist/a.js.map": '{"x":"p-webc-BBBBB"}',
+			"dist/a.js.gz": "zz22",
+			"dist/b.min.js": "b1\n",
+			"dist/b.min.js.br": "yy2",
+			"dist/c.css.map": "c1",
+			"dist/lone.gz": "g2",
+		});
+
+		const { changed, text, stats } = await collectChanges({ headMap, baseMap, headRoot: head, baseRoot: base, ignorePatterns });
+
+		expect([...changed].sort()).toEqual(["dist/b.min.js", "dist/b.min.js.br", "dist/c.css.map", "dist/lone.gz"]);
+		expect(text).toEqual([]);
+		expect(stats).toMatchObject({ added: 0, removed: 0, modified: 0 });
+	});
+
 	it("lists changed paths, including same-size edits, and only compares without diffs", async () => {
 		const headMap = tree(head, { "dist/a.css": "ab\n", "dist/same.css": "s\n", "dist/new.js": "x\n" });
 		const baseMap = tree(base, { "dist/a.css": "ba\n", "dist/same.css": "s\n" });

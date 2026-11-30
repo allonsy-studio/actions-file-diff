@@ -28403,7 +28403,7 @@ function buildSections(packages, { hasBase, changed, rootPath = ".", buildDir = 
   const sections = [];
   packages.forEach(({ name, packageDir, files }) => {
     if (files.size === 0) return;
-    const hasChange = [...files.values()].some(({ path: path11, headByteSize, baseByteSize }) => changed && isReportedFile(path11) ? changed.has(path11) : headByteSize !== baseByteSize);
+    const hasChange = [...files.values()].some(({ path: path11, headByteSize, baseByteSize }) => changed ? changed.has(path11) : headByteSize !== baseByteSize);
     if (hasBase && !hasChange) return;
     sections.push({
       name,
@@ -28537,6 +28537,24 @@ function isBinaryFile(path11) {
     closeSync(fd);
   }
 }
+var COMPRESSED = /\.(gz|br|zst)$/i;
+var isCompressed = (file) => COMPRESSED.test(file);
+var stripCompression = (file) => file.replace(COMPRESSED, "");
+function contentDiffers({ headRoot, baseRoot, file, headByteSize, baseByteSize, ignorePatterns = [], maxDiffSize = DEFAULT_MAX_DIFF_SIZE }) {
+  if (headByteSize == null || baseByteSize == null || !baseRoot) return headByteSize !== baseByteSize;
+  const headPath = join6(headRoot, file);
+  const basePath = join6(baseRoot, file);
+  try {
+    if (ignorePatterns.length === 0 || Math.max(headByteSize, baseByteSize) > maxDiffSize) return headByteSize !== baseByteSize || !sameContent(headPath, basePath);
+    const headContent = readFileSync3(headPath);
+    const baseContent = readFileSync3(basePath);
+    if (headByteSize === baseByteSize && headContent.equals(baseContent)) return false;
+    if (isBinary(headContent) || isBinary(baseContent)) return true;
+    return ignoreMatches(headContent.toString("utf8"), ignorePatterns) !== ignoreMatches(baseContent.toString("utf8"), ignorePatterns);
+  } catch {
+    return true;
+  }
+}
 var compareBuffers = [Buffer.allocUnsafe(COMPARE_CHUNK), Buffer.allocUnsafe(COMPARE_CHUNK)];
 function sameContent(a, b) {
   const fa = openSync(a, "r");
@@ -28615,7 +28633,11 @@ async function collectChanges({ headMap, baseMap = /* @__PURE__ */ new Map(), he
   const changed = /* @__PURE__ */ new Set();
   const pending = [];
   const unreadable = [];
-  const files = [.../* @__PURE__ */ new Set([...head.keys(), ...base.keys()])].filter(isReportedFile).sort();
+  const all = [.../* @__PURE__ */ new Set([...head.keys(), ...base.keys()])].sort();
+  const hasSource = (file) => isCompressed(file) && (head.has(stripCompression(file)) || base.has(stripCompression(file)));
+  const files = all.filter((file) => isReportedFile(file) && !hasSource(file));
+  const reported = new Set(files);
+  const derived = all.filter((file) => !reported.has(file));
   files.forEach((file) => {
     const headByteSize = head.get(file);
     const baseByteSize = base.get(file);
@@ -28678,6 +28700,12 @@ async function collectChanges({ headMap, baseMap = /* @__PURE__ */ new Map(), he
       return;
     }
     pending.push({ change, headPath, basePath, ignored });
+  });
+  derived.filter((file) => !hasSource(file)).forEach((file) => {
+    if (contentDiffers({ headRoot, baseRoot, file, headByteSize: head.get(file), baseByteSize: base.get(file), ignorePatterns, maxDiffSize })) changed.add(file);
+  });
+  derived.filter(hasSource).forEach((file) => {
+    if (changed.has(stripCompression(file))) changed.add(file);
   });
   if (unreadable.length > 0) core?.warning?.(`Could not read ${unreadable.length} file${unreadable.length === 1 ? "" : "s"}; listed without a diff: ${unreadable.slice(0, 5).join(", ")}${unreadable.length > 5 ? ", \u2026" : ""}`);
   if (pending.length > 0 && !await hasGit(git)) {

@@ -127,6 +127,52 @@ export function isBinaryFile(path) {
 	}
 }
 
+const COMPRESSED = /\.(gz|br|zst)$/i;
+
+/**
+ * Whether a file is a compressed copy (`.gz`, `.br`, `.zst`).
+ * @param {string} file
+ * @returns {boolean}
+ */
+export const isCompressed = (file) => COMPRESSED.test(file);
+
+/**
+ * The file a compressed copy compresses.
+ * @param {string} file
+ * @returns {string}
+ * @example stripCompression("index.min.css.gz") // "index.min.css"
+ */
+export const stripCompression = (file) => file.replace(COMPRESSED, "");
+
+/**
+ * Whether a file differs between trees after `ignore-patterns`, for files that
+ * get no row of their own. An unreadable side counts as a difference.
+ * @param {object} options
+ * @param {string} options.headRoot
+ * @param {string} [options.baseRoot]
+ * @param {string} options.file
+ * @param {number} [options.headByteSize]
+ * @param {number} [options.baseByteSize]
+ * @param {RegExp[]} [options.ignorePatterns]
+ * @param {number} [options.maxDiffSize] Larger files are compared byte for byte.
+ * @returns {boolean}
+ */
+export function contentDiffers({ headRoot, baseRoot, file, headByteSize, baseByteSize, ignorePatterns = [], maxDiffSize = DEFAULT_MAX_DIFF_SIZE }) {
+	if (headByteSize == null || baseByteSize == null || !baseRoot) return headByteSize !== baseByteSize;
+	const headPath = join(headRoot, file);
+	const basePath = join(baseRoot, file);
+	try {
+		if (ignorePatterns.length === 0 || Math.max(headByteSize, baseByteSize) > maxDiffSize) return headByteSize !== baseByteSize || !sameContent(headPath, basePath);
+		const headContent = readFileSync(headPath);
+		const baseContent = readFileSync(basePath);
+		if (headByteSize === baseByteSize && headContent.equals(baseContent)) return false;
+		if (isBinary(headContent) || isBinary(baseContent)) return true;
+		return ignoreMatches(headContent.toString("utf8"), ignorePatterns) !== ignoreMatches(baseContent.toString("utf8"), ignorePatterns);
+	} catch {
+		return true;
+	}
+}
+
 /** Shared by every `sameContent` call; safe because the reads are synchronous. */
 const compareBuffers = [Buffer.allocUnsafe(COMPARE_CHUNK), Buffer.allocUnsafe(COMPARE_CHUNK)];
 
@@ -290,7 +336,13 @@ export async function collectChanges({ headMap, baseMap = new Map(), headRoot, b
 	const pending = [];
 	const unreadable = [];
 
-	const files = [...new Set([...head.keys(), ...base.keys()])].filter(isReportedFile).sort();
+	const all = [...new Set([...head.keys(), ...base.keys()])].sort();
+	/** Whether a compressed copy's uncompressed file is in either tree. */
+	const hasSource = (file) => isCompressed(file) && (head.has(stripCompression(file)) || base.has(stripCompression(file)));
+	const files = all.filter((file) => isReportedFile(file) && !hasSource(file));
+	// Derived files (minified copies, source maps, compressed copies) decide `changed` only.
+	const reported = new Set(files);
+	const derived = all.filter((file) => !reported.has(file));
 
 	files.forEach((file) => {
 		const headByteSize = head.get(file);
@@ -367,6 +419,16 @@ export async function collectChanges({ headMap, baseMap = new Map(), headRoot, b
 		}
 
 		pending.push({ change, headPath, basePath, ignored });
+	});
+
+	derived
+		.filter((file) => !hasSource(file))
+		.forEach((file) => {
+			if (contentDiffers({ headRoot, baseRoot, file, headByteSize: head.get(file), baseByteSize: base.get(file), ignorePatterns, maxDiffSize })) changed.add(file);
+		});
+	// Compressed copies follow their source, so recompression alone is not a change.
+	derived.filter(hasSource).forEach((file) => {
+		if (changed.has(stripCompression(file))) changed.add(file);
 	});
 
 	if (unreadable.length > 0) core?.warning?.(`Could not read ${unreadable.length} file${unreadable.length === 1 ? "" : "s"}; listed without a diff: ${unreadable.slice(0, 5).join(", ")}${unreadable.length > 5 ? ", …" : ""}`);
