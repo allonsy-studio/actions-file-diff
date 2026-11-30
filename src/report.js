@@ -350,7 +350,7 @@ export function buildFileRow({ readableFilename, files, hasBase, isMainFile = fa
  * @param {Map<string, Package>} packages
  * @param {object} options
  * @param {boolean} options.hasBase
- * @param {Set<string>} [options.changed] Paths that differ by content; without it, files differ by size.
+ * @param {Set<string>} [options.changed] Paths that differ by content. Minified, gzip and sourcemap siblings, which it leaves out, and every file without it, differ by size.
  * @param {string} [options.rootPath]
  * @param {string} [options.buildDir]
  * @param {string} [options.mainFile]
@@ -363,7 +363,7 @@ export function buildSections(packages, { hasBase, changed, rootPath = ".", buil
 
 	packages.forEach(({ name, packageDir, files }) => {
 		if (files.size === 0) return;
-		const hasChange = [...files.values()].some(({ path, headByteSize, baseByteSize }) => (changed ? changed.has(path) : headByteSize !== baseByteSize));
+		const hasChange = [...files.values()].some(({ path, headByteSize, baseByteSize }) => (changed && isReportedFile(path) ? changed.has(path) : headByteSize !== baseByteSize));
 		if (hasBase && !hasChange) return;
 
 		sections.push({
@@ -431,9 +431,8 @@ export function buildReport({ headMap = new Map(), baseMap = new Map(), hasBase 
 	const headTotal = totalSize(head);
 	const baseTotal = hasBase ? totalSize(base) : 0;
 	const sizeChanged = hasBase && headTotal !== baseTotal;
-	const hasChanged = hasBase && (changed ? changed.size > 0 : sizeChanged);
-
 	const sections = buildSections(groupByPackage(head, base, { buildDir }), { hasBase, changed, rootPath, buildDir, mainFile, readPackageJson, core });
+	const hasChanged = hasBase && (changed ? sections.length > 0 : sizeChanged);
 
 	const summary = ["### Summary", `**Total size**: ${bytesToSize(headTotal)}<sup>*</sup>`];
 	const markdown = [];

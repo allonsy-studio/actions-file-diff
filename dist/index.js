@@ -28403,7 +28403,7 @@ function buildSections(packages, { hasBase, changed, rootPath = ".", buildDir = 
   const sections = [];
   packages.forEach(({ name, packageDir, files }) => {
     if (files.size === 0) return;
-    const hasChange = [...files.values()].some(({ path: path11, headByteSize, baseByteSize }) => changed ? changed.has(path11) : headByteSize !== baseByteSize);
+    const hasChange = [...files.values()].some(({ path: path11, headByteSize, baseByteSize }) => changed && isReportedFile(path11) ? changed.has(path11) : headByteSize !== baseByteSize);
     if (hasBase && !hasChange) return;
     sections.push({
       name,
@@ -28436,8 +28436,8 @@ function buildReport({ headMap = /* @__PURE__ */ new Map(), baseMap = /* @__PURE
   const headTotal = totalSize(head);
   const baseTotal = hasBase ? totalSize(base) : 0;
   const sizeChanged = hasBase && headTotal !== baseTotal;
-  const hasChanged = hasBase && (changed ? changed.size > 0 : sizeChanged);
   const sections = buildSections(groupByPackage(head, base, { buildDir }), { hasBase, changed, rootPath, buildDir, mainFile, readPackageJson, core });
+  const hasChanged = hasBase && (changed ? sections.length > 0 : sizeChanged);
   const summary2 = ["### Summary", `**Total size**: ${bytesToSize(headTotal)}<sup>*</sup>`];
   const markdown = [];
   const omitted = { files: 0, packages: 0 };
