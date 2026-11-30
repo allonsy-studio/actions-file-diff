@@ -87,12 +87,24 @@ function chunkCounts(content) {
  * @returns {number}
  */
 export function similarity(a, b) {
-	const larger = Math.max(a.length, b.length);
+	return chunkSimilarity(a.length, chunkCounts(a), b.length, chunkCounts(b));
+}
+
+/**
+ * Similarity from precomputed chunk counts.
+ * @param {number} sizeA
+ * @param {Map<string, number>} countsA
+ * @param {number} sizeB
+ * @param {Map<string, number>} countsB
+ * @returns {number}
+ */
+function chunkSimilarity(sizeA, countsA, sizeB, countsB) {
+	const larger = Math.max(sizeA, sizeB);
 	if (larger === 0) return 100;
-	const counts = chunkCounts(a);
+	const [small, big] = countsA.size <= countsB.size ? [countsA, countsB] : [countsB, countsA];
 	let shared = 0;
-	chunkCounts(b).forEach((count, chunk) => {
-		shared += Math.min(count, counts.get(chunk) ?? 0) * chunk.length;
+	small.forEach((count, chunk) => {
+		shared += Math.min(count, big.get(chunk) ?? 0) * chunk.length;
 	});
 	return Math.floor((shared / larger) * 100);
 }
@@ -162,12 +174,17 @@ export function matchRenames({ headMap, baseMap, headRoot, baseRoot, normalizeNa
 			const baseContent = new Map(bases.map((path) => [path, read(baseRoot, baseMap)(path)]));
 			const headContent = new Map(candidates.map((path) => [path, read(headRoot, headMap)(path)]));
 
+			// Chunk each text file once; binaries compare by content.
+			const counts = new Map([...baseContent.values(), ...headContent.values()].filter((content) => content && !isBinary(content)).map((content) => [content, chunkCounts(content)]));
+
 			const scores = [];
 			baseContent.forEach((b, base) => {
 				if (!b) return;
 				headContent.forEach((h, head) => {
 					if (!h) return;
-					const score = isBinary(b) || isBinary(h) ? (b.equals(h) ? 100 : 0) : similarity(b, h);
+					// Shared bytes can't exceed the smaller file, so skip pairs whose sizes rule out the threshold.
+					if (Math.min(b.length, h.length) * 100 < threshold * Math.max(b.length, h.length)) return;
+					const score = counts.has(b) && counts.has(h) ? chunkSimilarity(b.length, counts.get(b), h.length, counts.get(h)) : b.equals(h) ? 100 : 0;
 					if (score >= threshold) scores.push({ base, head, score });
 				});
 			});

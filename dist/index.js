@@ -28816,13 +28816,13 @@ function chunkCounts(content) {
   });
   return counts;
 }
-function similarity(a, b) {
-  const larger = Math.max(a.length, b.length);
+function chunkSimilarity(sizeA, countsA, sizeB, countsB) {
+  const larger = Math.max(sizeA, sizeB);
   if (larger === 0) return 100;
-  const counts = chunkCounts(a);
+  const [small, big] = countsA.size <= countsB.size ? [countsA, countsB] : [countsB, countsA];
   let shared = 0;
-  chunkCounts(b).forEach((count, chunk) => {
-    shared += Math.min(count, counts.get(chunk) ?? 0) * chunk.length;
+  small.forEach((count, chunk) => {
+    shared += Math.min(count, big.get(chunk) ?? 0) * chunk.length;
   });
   return Math.floor(shared / larger * 100);
 }
@@ -28865,12 +28865,14 @@ function matchRenames({ headMap, baseMap, headRoot, baseRoot, normalizeNames = [
       };
       const baseContent = new Map(bases.map((path11) => [path11, read(baseRoot, baseMap)(path11)]));
       const headContent = new Map(candidates.map((path11) => [path11, read(headRoot, headMap)(path11)]));
+      const counts = new Map([...baseContent.values(), ...headContent.values()].filter((content) => content && !isBinary(content)).map((content) => [content, chunkCounts(content)]));
       const scores = [];
       baseContent.forEach((b, base) => {
         if (!b) return;
         headContent.forEach((h, head) => {
           if (!h) return;
-          const score = isBinary(b) || isBinary(h) ? b.equals(h) ? 100 : 0 : similarity(b, h);
+          if (Math.min(b.length, h.length) * 100 < threshold * Math.max(b.length, h.length)) return;
+          const score = counts.has(b) && counts.has(h) ? chunkSimilarity(b.length, counts.get(b), h.length, counts.get(h)) : b.equals(h) ? 100 : 0;
           if (score >= threshold) scores.push({ base, head, score });
         });
       });
@@ -30694,8 +30696,8 @@ function pairLines(oldTexts, newTexts) {
   if (oldTexts.length * newTexts.length > PAIR_LIMIT) {
     const pairs2 = [];
     for (let k = 0; k < Math.min(oldTexts.length, newTexts.length); k++) {
-      const { similarity: similarity2, old, new: next } = score(k, k);
-      if (similarity2 >= PAIR_THRESHOLD) pairs2.push({ del: k, add: k, old, new: next });
+      const { similarity, old, new: next } = score(k, k);
+      if (similarity >= PAIR_THRESHOLD) pairs2.push({ del: k, add: k, old, new: next });
     }
     return pairs2;
   }
@@ -30704,14 +30706,14 @@ function pairLines(oldTexts, newTexts) {
   const best = Array.from({ length: rows }, () => new Array(cols).fill(0));
   for (let i = 1; i < rows; i++) {
     for (let j = 1; j < cols; j++) {
-      const { similarity: similarity2 } = score(i - 1, j - 1);
-      best[i][j] = Math.max(best[i - 1][j], best[i][j - 1], similarity2 >= PAIR_THRESHOLD ? best[i - 1][j - 1] + similarity2 : 0);
+      const { similarity } = score(i - 1, j - 1);
+      best[i][j] = Math.max(best[i - 1][j], best[i][j - 1], similarity >= PAIR_THRESHOLD ? best[i - 1][j - 1] + similarity : 0);
     }
   }
   const pairs = [];
   for (let i = rows - 1, j = cols - 1; i > 0 && j > 0; ) {
-    const { similarity: similarity2, old, new: next } = score(i - 1, j - 1);
-    if (similarity2 >= PAIR_THRESHOLD && best[i][j] === best[i - 1][j - 1] + similarity2) {
+    const { similarity, old, new: next } = score(i - 1, j - 1);
+    if (similarity >= PAIR_THRESHOLD && best[i][j] === best[i - 1][j - 1] + similarity) {
       pairs.push({ del: i - 1, add: j - 1, old, new: next });
       i--;
       j--;
