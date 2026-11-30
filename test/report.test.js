@@ -332,6 +332,18 @@ describe("buildReport", () => {
 		expect(balanced.text).not.toContain("Total change");
 	});
 
+	it("decides what changed from content when given the changed paths", () => {
+		const sameSize = buildReport({ headMap: HEAD, baseMap: new Map(HEAD), changed: new Set(["packages/bar/dist/index.js"]) });
+		expect(sameSize.hasChanged).toBe(true);
+		expect(sameSize.sections.map((s) => s.name)).toEqual(["bar"]);
+		expect(sameSize.text).toContain("✅ **No change in total size**");
+		expect(sameSize.text).not.toContain("No changes detected");
+
+		const ignored = buildReport({ headMap: HEAD, baseMap: BASE, changed: new Set() });
+		expect(ignored.hasChanged).toBe(false);
+		expect(ignored.text).toContain("🎉 No changes detected in any packages");
+	});
+
 	it("only includes packages whose files differ from base", () => {
 		const base = new Map([...BASE, ["packages/foo/dist/index.css", 100], ["packages/foo/dist/index.min.css", 50], ["packages/foo/dist/index.min.css.gz", 20]]);
 		const report = buildReport({ headMap: HEAD, baseMap: base });

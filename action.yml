@@ -81,7 +81,7 @@ inputs:
 
 outputs:
     has-changed:
-        description: '"true" when the head total differs from the base total; "false" otherwise, including when there is no base.'
+        description: '"true" when any reported file was added, removed, or changed in content, after ignore-patterns; "false" otherwise, including when there is no base.'
     total-size:
         description: Integer byte total of the head, summing all reported files and using the minified size where one exists.
     report-url:

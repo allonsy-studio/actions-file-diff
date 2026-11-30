@@ -62,17 +62,19 @@ export async function run({ core, context, getOctokit, env = process.env }) {
 	if (timedOut) core.warning("Stopped matching renamed files after 30 seconds; some may show as added and removed. Add normalize-names patterns or narrow file-glob-pattern.");
 	if (renames.size > 0) core.info(`Matched ${renames.size} renamed file${renames.size === 1 ? "" : "s"} between base and head.`);
 
-	const reportOptions = { headMap, baseMap, hasBase, rootPath: inputs.headPath, buildDir: inputs.buildDir, mainFile: inputs.mainFile, readPackageJson: inputs.readPackageJson, extensions: inputs.extensions, core };
+	// Content decides what changed, so a same-size edit counts and ignored noise doesn't.
+	const visual = inputs.visualDiff !== "none";
+	const changes = await collectChanges({ headMap, baseMap, headRoot: inputs.headPath, baseRoot: inputs.basePath, renames, ignorePatterns: inputs.ignorePatterns, extensions: inputs.extensions, maxDiffSize: inputs.maxDiffSize, maxDiffLines: inputs.maxDiffLines, diffs: visual, core });
+
+	const reportOptions = { headMap, baseMap, hasBase, changed: changes.changed, rootPath: inputs.headPath, buildDir: inputs.buildDir, mainFile: inputs.mainFile, readPackageJson: inputs.readPackageJson, extensions: inputs.extensions, core };
 	const report = buildReport(reportOptions);
 	/** The report, shortened to `limit` characters when it would be longer. */
 	const reportWithin = (limit) => (report.text.length <= limit ? report : buildReport({ ...reportOptions, maxLength: limit }));
 
-	let changes;
 	let link;
 	let summaryMarkdown = "";
 
-	if (inputs.visualDiff !== "none") {
-		changes = await collectChanges({ headMap, baseMap, headRoot: inputs.headPath, baseRoot: inputs.basePath, renames, ignorePatterns: inputs.ignorePatterns, extensions: inputs.extensions, maxDiffSize: inputs.maxDiffSize, maxDiffLines: inputs.maxDiffLines, core });
+	if (visual) {
 		const rows = sizeRows(report.sections);
 		const totals = { headTotal: report.headTotal, baseTotal: report.baseTotal };
 
@@ -97,7 +99,7 @@ export async function run({ core, context, getOctokit, env = process.env }) {
 	}
 
 	const marker = commentMarker(inputs.commentHeader);
-	const stats = changes ? renderStats({ stats: changes.stats, imageCount: changes.images.length }) : "";
+	const stats = visual ? renderStats({ stats: changes.stats, imageCount: changes.images.length }) : "";
 	const commentReport = reportWithin(COMMENT_LIMIT - COMMENT_RESERVE);
 	const omittedNote = commentReport.omitted.files > 0 ? `<em>Some rows were left out to fit GitHub's comment limit.${link ? ` See the [full report](${link}).` : ""}</em>` : "";
 	const commentStats = [stats, link ? `📊 [View the visual diff](${link})` : ""].filter(Boolean).join("<br/>\n");

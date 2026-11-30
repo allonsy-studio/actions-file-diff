@@ -125,7 +125,7 @@ If `base-path` is omitted, or the directory does not exist, the action reports h
 
 | Name          | Description                                                                                       |
 | ------------- | ------------------------------------------------------------------------------------------------- |
-| `has-changed` | `"true"` when the head total differs from the base total. Always `"false"` when there is no base. |
+| `has-changed` | `"true"` when any reported file was added, removed, or changed in content, after `ignore-patterns`. Always `"false"` when there is no base. |
 | `total-size`  | Head total in bytes.                                                                              |
 | `report-url`  | Link to the visual diff (published page or workflow run). Empty when `visual-diff` is `none`.     |
 

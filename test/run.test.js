@@ -99,6 +99,13 @@ describe("run", () => {
 		expect(fake.comments).toEqual([]);
 	});
 
+	it("reports a same-size content change as changed", async () => {
+		put(head, { "packages/foo/dist/index.css": "b\n" });
+		const state = await go(inputs({ "visual-diff": "none", comment: "false" }));
+		expect(state.outputs["has-changed"]).toBe("true");
+		expect(state.info.join("\n")).toContain("No change in total size");
+	});
+
 	it("publishes the page, links it in one sticky comment, and updates that comment on the next run", async () => {
 		const values = inputs({ "visual-diff": "branch", "pages-url": "https://o.github.io/r/" });
 		const first = await go(values);

@@ -204,6 +204,17 @@ describe("collectChanges", () => {
 		expect(text[1].skipped).toBe("file exceeds max-diff-size");
 	});
 
+	it("lists changed paths, including same-size edits, and only compares without diffs", async () => {
+		const headMap = tree(head, { "dist/a.css": "ab\n", "dist/same.css": "s\n", "dist/new.js": "x\n" });
+		const baseMap = tree(base, { "dist/a.css": "ba\n", "dist/same.css": "s\n" });
+
+		const { changed, text, stats } = await collectChanges({ headMap, baseMap, headRoot: head, baseRoot: base, diffs: false });
+
+		expect([...changed].sort()).toEqual(["dist/a.css", "dist/new.js"]);
+		expect(stats).toMatchObject({ added: 1, modified: 1, additions: 0, deletions: 0 });
+		expect(text).toEqual([]);
+	});
+
 	it("reports added, removed and modified files with line stats", async () => {
 		const headMap = tree(head, { "dist/a.css": "a\nb\n", "dist/new.js": "x\n", "dist/same.js": "s\n", "dist/a.min.css": "ab" });
 		const baseMap = tree(base, { "dist/a.css": "a\n", "dist/old.js": "y\nz\n", "dist/same.js": "s\n", "dist/a.min.css": "a" });

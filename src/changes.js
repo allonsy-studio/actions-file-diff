@@ -269,10 +269,11 @@ export async function gitDiff({ basePath, headPath, git = "git", timeout = DIFF_
  * @param {string} [options.git] Executable used for diffs.
  * @param {number} [options.diffTimeout] Per-file diff time limit in ms.
  * @param {number} [options.diffTimeBudget] Total diff time limit in ms.
+ * @param {boolean} [options.diffs] Whether to diff text files; `false` only compares them.
  * @param {{ warning?: Function }} [options.core]
- * @returns {Promise<{ text: TextChange[], images: ImageChange[], stats: Stats }>}
+ * @returns {Promise<{ text: TextChange[], images: ImageChange[], stats: Stats, changed: Set<string> }>}
  */
-export async function collectChanges({ headMap, baseMap = new Map(), headRoot, baseRoot, renames = new Map(), ignorePatterns = [], extensions = [], maxDiffSize = DEFAULT_MAX_DIFF_SIZE, maxDiffLines = DEFAULT_MAX_DIFF_LINES, git = "git", diffTimeout = DIFF_TIMEOUT, diffTimeBudget = DIFF_TIME_BUDGET, core }) {
+export async function collectChanges({ headMap, baseMap = new Map(), headRoot, baseRoot, renames = new Map(), ignorePatterns = [], extensions = [], maxDiffSize = DEFAULT_MAX_DIFF_SIZE, maxDiffLines = DEFAULT_MAX_DIFF_LINES, git = "git", diffTimeout = DIFF_TIMEOUT, diffTimeBudget = DIFF_TIME_BUDGET, diffs = true, core }) {
 	const allowed = normalizeExtensions(extensions);
 	const head = filterByExtensions(headMap, allowed);
 	const base = filterByExtensions(baseMap, allowed);
@@ -280,6 +281,8 @@ export async function collectChanges({ headMap, baseMap = new Map(), headRoot, b
 	const text = [];
 	const images = [];
 	const stats = { added: 0, removed: 0, modified: 0, additions: 0, deletions: 0 };
+	/** Paths that differ after `ignore-patterns`, as the report names them. */
+	const changed = new Set();
 	/** Text changes that still need a diff, with their paths. */
 	const pending = [];
 	const unreadable = [];
@@ -324,6 +327,8 @@ export async function collectChanges({ headMap, baseMap = new Map(), headRoot, b
 		}
 
 		stats[status]++;
+		changed.add(file);
+		if (!diffs) return;
 
 		if (isImage(file)) {
 			images.push({ file, status, headByteSize, baseByteSize, headPath, basePath, ...(from ? { from } : {}) });
@@ -362,7 +367,7 @@ export async function collectChanges({ headMap, baseMap = new Map(), headRoot, b
 	if (pending.length > 0 && !(await hasGit(git))) {
 		core?.warning?.("`git` was not found on the PATH, so line diffs are skipped. Install git (it is preinstalled on GitHub-hosted runners) to see them.");
 		pending.forEach(({ change }) => (change.skipped = "git is not available on PATH"));
-		return { text, images, stats };
+		return { text, images, stats, changed };
 	}
 
 	// Diff in ordered batches so the line budget is applied in file order and memory stays bounded.
@@ -411,5 +416,5 @@ export async function collectChanges({ headMap, baseMap = new Map(), headRoot, b
 		if (scratch) rmSync(scratch, { recursive: true, force: true });
 	}
 
-	return { text, images, stats };
+	return { text, images, stats, changed };
 }

@@ -28399,11 +28399,11 @@ function buildFileRow({ readableFilename, files, hasBase, isMainFile = false }) 
   const gzipSize = removed ? " - " : siblingCell(gzippedName(readableFilename));
   return [isMainFile ? `**${readableFilename}**` : readableFilename, size, minSize, gzipSize, ...hasBase ? [delta] : []];
 }
-function buildSections(packages, { hasBase, rootPath = ".", buildDir = DEFAULT_BUILD_DIR, mainFile = DEFAULT_MAIN_FILE, readPackageJson = true, core } = {}) {
+function buildSections(packages, { hasBase, changed, rootPath = ".", buildDir = DEFAULT_BUILD_DIR, mainFile = DEFAULT_MAIN_FILE, readPackageJson = true, core } = {}) {
   const sections = [];
   packages.forEach(({ name, packageDir, files }) => {
     if (files.size === 0) return;
-    const hasChange = [...files.values()].some(({ headByteSize, baseByteSize }) => headByteSize !== baseByteSize);
+    const hasChange = [...files.values()].some(({ path: path11, headByteSize, baseByteSize }) => changed ? changed.has(path11) : headByteSize !== baseByteSize);
     if (hasBase && !hasChange) return;
     sections.push({
       name,
@@ -28429,14 +28429,15 @@ function fitRows(rows, budget) {
   }
   return { kept, used };
 }
-function buildReport({ headMap = /* @__PURE__ */ new Map(), baseMap = /* @__PURE__ */ new Map(), hasBase = baseMap.size > 0, rootPath = ".", buildDir = DEFAULT_BUILD_DIR, mainFile = DEFAULT_MAIN_FILE, readPackageJson = true, extensions = [], maxLength = Infinity, core } = {}) {
+function buildReport({ headMap = /* @__PURE__ */ new Map(), baseMap = /* @__PURE__ */ new Map(), hasBase = baseMap.size > 0, changed, rootPath = ".", buildDir = DEFAULT_BUILD_DIR, mainFile = DEFAULT_MAIN_FILE, readPackageJson = true, extensions = [], maxLength = Infinity, core } = {}) {
   const allowed = normalizeExtensions(extensions);
   const head = filterByExtensions(headMap, allowed);
   const base = hasBase ? filterByExtensions(baseMap, allowed) : /* @__PURE__ */ new Map();
   const headTotal = totalSize(head);
   const baseTotal = hasBase ? totalSize(base) : 0;
-  const hasChanged = hasBase && headTotal !== baseTotal;
-  const sections = buildSections(groupByPackage(head, base, { buildDir }), { hasBase, rootPath, buildDir, mainFile, readPackageJson, core });
+  const sizeChanged = hasBase && headTotal !== baseTotal;
+  const hasChanged = hasBase && (changed ? changed.size > 0 : sizeChanged);
+  const sections = buildSections(groupByPackage(head, base, { buildDir }), { hasBase, changed, rootPath, buildDir, mainFile, readPackageJson, core });
   const summary2 = ["### Summary", `**Total size**: ${bytesToSize(headTotal)}<sup>*</sup>`];
   const markdown = [];
   const omitted = { files: 0, packages: 0 };
@@ -28480,11 +28481,11 @@ function buildReport({ headMap = /* @__PURE__ */ new Map(), baseMap = /* @__PURE
     if (omitted.packages > 0) markdown.push("", `<em>\u2026 ${omitted.packages} more ${omitted.packages === 1 ? "package" : "packages"} not shown.</em>`);
     if (!hasBase) {
       summary2.push("No base branch to compare against.", "");
-    } else if (hasChanged) {
+    } else if (sizeChanged) {
       const percent = printPercentChange(headTotal, baseTotal);
       summary2.push(`**Total change (\u0394)**: ${printChange(headTotal, baseTotal)}${percent ? ` (${percent})` : ""}`, "", `<small><em>Table reports on changes to a package's main file.${sections.length > 1 ? ' Other changes can be found in the collapsed <a href="#details">Details</a> section below.' : ""}</em></small>`, "");
     } else {
-      summary2.push("\u2705 **No change in file sizes**", "");
+      summary2.push(hasChanged ? "\u2705 **No change in total size**" : "\u2705 **No change in file sizes**", "");
     }
     if (sections.length > 1) {
       markdown.unshift('<a name="details"></a>', "<details>", "<summary><b>File change details</b></summary>", "");
@@ -28603,13 +28604,14 @@ async function gitDiff({ basePath, headPath, git = "git", timeout = DIFF_TIMEOUT
     throw Object.assign(new Error(reason), { reason, cause: error2 });
   }
 }
-async function collectChanges({ headMap, baseMap = /* @__PURE__ */ new Map(), headRoot, baseRoot, renames = /* @__PURE__ */ new Map(), ignorePatterns = [], extensions = [], maxDiffSize = DEFAULT_MAX_DIFF_SIZE, maxDiffLines = DEFAULT_MAX_DIFF_LINES, git = "git", diffTimeout = DIFF_TIMEOUT, diffTimeBudget = DIFF_TIME_BUDGET, core }) {
+async function collectChanges({ headMap, baseMap = /* @__PURE__ */ new Map(), headRoot, baseRoot, renames = /* @__PURE__ */ new Map(), ignorePatterns = [], extensions = [], maxDiffSize = DEFAULT_MAX_DIFF_SIZE, maxDiffLines = DEFAULT_MAX_DIFF_LINES, git = "git", diffTimeout = DIFF_TIMEOUT, diffTimeBudget = DIFF_TIME_BUDGET, diffs = true, core }) {
   const allowed = normalizeExtensions(extensions);
   const head = filterByExtensions(headMap, allowed);
   const base = filterByExtensions(baseMap, allowed);
   const text = [];
   const images = [];
   const stats = { added: 0, removed: 0, modified: 0, additions: 0, deletions: 0 };
+  const changed = /* @__PURE__ */ new Set();
   const pending = [];
   const unreadable = [];
   const files = [.../* @__PURE__ */ new Set([...head.keys(), ...base.keys()])].filter(isReportedFile).sort();
@@ -28644,6 +28646,8 @@ async function collectChanges({ headMap, baseMap = /* @__PURE__ */ new Map(), he
       }
     }
     stats[status]++;
+    changed.add(file);
+    if (!diffs) return;
     if (isImage(file)) {
       images.push({ file, status, headByteSize, baseByteSize, headPath, basePath, ...from ? { from } : {} });
       if (baseExtension(file) !== "svg") return;
@@ -28675,7 +28679,7 @@ async function collectChanges({ headMap, baseMap = /* @__PURE__ */ new Map(), he
   if (pending.length > 0 && !await hasGit(git)) {
     core?.warning?.("`git` was not found on the PATH, so line diffs are skipped. Install git (it is preinstalled on GitHub-hosted runners) to see them.");
     pending.forEach(({ change }) => change.skipped = "git is not available on PATH");
-    return { text, images, stats };
+    return { text, images, stats, changed };
   }
   const started = Date.now();
   let retained = 0;
@@ -28718,7 +28722,7 @@ async function collectChanges({ headMap, baseMap = /* @__PURE__ */ new Map(), he
   } finally {
     if (scratch) rmSync(scratch, { recursive: true, force: true });
   }
-  return { text, images, stats };
+  return { text, images, stats, changed };
 }
 
 // src/comment.js
@@ -30984,14 +30988,14 @@ async function run({ core, context: context3, getOctokit: getOctokit2, env = pro
   const { baseMap, renames, timedOut } = hasBase ? matchRenames({ headMap, baseMap: measuredBase, headRoot: inputs.headPath, baseRoot: inputs.basePath, normalizeNames: inputs.normalizeNames, threshold: inputs.renameThreshold }) : { baseMap: measuredBase, renames: /* @__PURE__ */ new Map(), timedOut: false };
   if (timedOut) core.warning("Stopped matching renamed files after 30 seconds; some may show as added and removed. Add normalize-names patterns or narrow file-glob-pattern.");
   if (renames.size > 0) core.info(`Matched ${renames.size} renamed file${renames.size === 1 ? "" : "s"} between base and head.`);
-  const reportOptions = { headMap, baseMap, hasBase, rootPath: inputs.headPath, buildDir: inputs.buildDir, mainFile: inputs.mainFile, readPackageJson: inputs.readPackageJson, extensions: inputs.extensions, core };
+  const visual = inputs.visualDiff !== "none";
+  const changes = await collectChanges({ headMap, baseMap, headRoot: inputs.headPath, baseRoot: inputs.basePath, renames, ignorePatterns: inputs.ignorePatterns, extensions: inputs.extensions, maxDiffSize: inputs.maxDiffSize, maxDiffLines: inputs.maxDiffLines, diffs: visual, core });
+  const reportOptions = { headMap, baseMap, hasBase, changed: changes.changed, rootPath: inputs.headPath, buildDir: inputs.buildDir, mainFile: inputs.mainFile, readPackageJson: inputs.readPackageJson, extensions: inputs.extensions, core };
   const report = buildReport(reportOptions);
   const reportWithin = (limit) => report.text.length <= limit ? report : buildReport({ ...reportOptions, maxLength: limit });
-  let changes;
   let link;
   let summaryMarkdown = "";
-  if (inputs.visualDiff !== "none") {
-    changes = await collectChanges({ headMap, baseMap, headRoot: inputs.headPath, baseRoot: inputs.basePath, renames, ignorePatterns: inputs.ignorePatterns, extensions: inputs.extensions, maxDiffSize: inputs.maxDiffSize, maxDiffLines: inputs.maxDiffLines, core });
+  if (visual) {
     const rows = sizeRows(report.sections);
     const totals = { headTotal: report.headTotal, baseTotal: report.baseTotal };
     if (inputs.visualDiff === "branch") {
@@ -31011,7 +31015,7 @@ async function run({ core, context: context3, getOctokit: getOctokit2, env = pro
     link ??= runUrl(env);
   }
   const marker = commentMarker(inputs.commentHeader);
-  const stats = changes ? renderStats({ stats: changes.stats, imageCount: changes.images.length }) : "";
+  const stats = visual ? renderStats({ stats: changes.stats, imageCount: changes.images.length }) : "";
   const commentReport = reportWithin(COMMENT_LIMIT - COMMENT_RESERVE);
   const omittedNote = commentReport.omitted.files > 0 ? `<em>Some rows were left out to fit GitHub's comment limit.${link ? ` See the [full report](${link}).` : ""}</em>` : "";
   const commentStats = [stats, link ? `\u{1F4CA} [View the visual diff](${link})` : ""].filter(Boolean).join("<br/>\n");
