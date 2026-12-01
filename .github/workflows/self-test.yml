@@ -34,17 +34,6 @@ jobs:
             - name: Build the bundle
               run: yarn build
 
-            - name: Verify the committed bundle is current
-              run: |
-                  if ! git ls-files --error-unmatch dist/index.js > /dev/null 2>&1; then
-                      echo "::error::dist/index.js is not tracked; run \`yarn build\` and commit the result"
-                      exit 1
-                  fi
-                  if ! git diff --exit-code -- dist/; then
-                      echo "::error::dist/index.js is stale; run \`yarn build\` and commit the result"
-                      exit 1
-                  fi
-
             - name: Build the fixture
               run: scripts/make-fixture.sh "${RUNNER_TEMP}/fixture"
 

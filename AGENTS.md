@@ -42,7 +42,7 @@ Follow the studio rules in [AGENTS.md](https://github.com/allonsy-studio/.github
 | `src/comment.js`             | Creates or updates the sticky comment                                   |
 | `test/`                      | One `<module>.test.js` per `src/` module, plus `fake-github.js`         |
 | `scripts/`                   | Build, preview, and fixture scripts                                     |
-| `dist/index.js`              | Committed bundle; the self-test workflow fails when it is stale         |
+| `dist/index.js`              | Build output, ignored; the release commits it onto the release tag only |
 
 ## Testing
 
@@ -56,7 +56,7 @@ Follow the studio rules in [AGENTS.md](https://github.com/allonsy-studio/.github
 
 - Start every file under `src/`, `test/`, and `scripts/` with the block in `.license-header.js`. `yarn lint` enforces it.
 - Log through `@actions/core`, and fail with `core.setFailed`. Never use `console` or `process.exit` in `src/`.
-- Run `yarn build` and commit `dist/index.js` with every change to `src/`.
+- Never commit `dist/`. `opx release publish` commits it onto the release tag.
 - Document every new input or output in `action.yml` and the README inputs table in the same pull request.
 - Add a changeset for any change a workflow author would notice.
 

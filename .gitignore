@@ -60,8 +60,8 @@ web_modules/
 .env.*
 !.env.example
 
-# Build output is committed (dist/index.js is what the action runs), so it is
-# deliberately NOT ignored here.
+# Build output. The release commits dist/ onto the release tag only.
+dist/
 
 # Cache files
 .cache
