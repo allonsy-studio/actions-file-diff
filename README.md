@@ -285,7 +285,7 @@ Excluding sourcemaps with a `!` pattern:
 
 ## Development
 
-Plain JavaScript, no TypeScript. The source under `src/` is bundled with esbuild into `dist/index.js`, which is what `action.yml` runs. `dist/` is not committed to `main`. The release commits it onto a release-only commit that the version tag points at, so `uses:` a release tag or its SHA gets a build with no install step. A branch, such as `@main`, has no build and won't run.
+Plain JavaScript, no TypeScript. The source under `src/` is bundled with esbuild into `dist/index.js`, which is what `action.yml` runs. `dist/` is not committed to `main`. The release commits it onto a release-only commit that the version tag points at, so `uses:` a release tag or its SHA gets a build with no install step. A branch, such as `@main`, has no build and won't run. After each release, `scripts/verify-release.sh` fails the release workflow unless the tag holds this build's `dist/index.js`, the major tag points at it, and it runs against the self-test fixture.
 
 ```sh
 yarn lint      # opx lint: JS, JSON, Markdown, and license headers

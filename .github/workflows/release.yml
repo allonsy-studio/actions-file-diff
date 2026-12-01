@@ -52,7 +52,11 @@ jobs:
             - name: Update npm for OIDC trusted publishing
               run: npm install --global npm@latest
 
+            # `yarn release` builds dist/, publishes to npm, then commits dist/
+            # onto a release-only commit that v<version> and v<major> point at
+            # (release.action in .opx/config.json). main never holds dist/.
             - name: Create release PR or publish to npm
+              id: changesets
               uses: changesets/action@a45c4d594aa4e2c509dc14a9f2b3b67ba3780d0d # v1
               with:
                 version: yarn run version
@@ -63,3 +67,7 @@ jobs:
                 createGithubReleases: false
               env:
                 GITHUB_TOKEN: ${{ steps.app-token.outputs.token }}
+
+            - name: Verify the release tag carries a working dist/
+              if: steps.changesets.outputs.published == 'true'
+              run: scripts/verify-release.sh "$(node -p "require('./package.json').version")"
