@@ -182,7 +182,7 @@ export function renderSummaryMarkdown({ rows, hasBase, changes, budget = SUMMARY
 		out.push("<details>", `<summary><b>🖼️ Visual diffs (${changes.images.length})</b></summary>`, "");
 		out.push("| File | Status | Base | Head |", "| - | - | - | - |");
 		changes.images.forEach(({ file, status, baseByteSize, headByteSize }) => out.push(`| \`${file}\` | ${STATUS_LABEL[status]} | ${bytesToSize(baseByteSize)} | ${bytesToSize(headByteSize)} |`));
-		out.push("", reportUrl ? `Side-by-side previews are in the [full report](${reportUrl}).` : "_Set `visual-diff: branch` to publish side-by-side image previews._", "", "</details>", "");
+		out.push("", reportUrl ? `Side-by-side previews are in the [full report](${reportUrl}).` : "_Set `report: branch` to publish side-by-side image previews._", "", "</details>", "");
 	}
 
 	return out.join("\n");

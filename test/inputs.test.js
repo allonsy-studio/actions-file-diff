@@ -4,7 +4,7 @@
  */
 
 import { describe, expect, it } from "vitest";
-import { readInputs, VISUAL_DIFF_MODES } from "../src/inputs.js";
+import { readInputs, REPORT_MODES } from "../src/inputs.js";
 
 /** A stand-in for `@actions/core` reading from a plain object. */
 const coreWith = (values = {}) => ({
@@ -34,7 +34,8 @@ describe("readInputs", () => {
 			mainFile: "index.js",
 			readPackageJson: true,
 			extensions: [],
-			visualDiff: "auto",
+			report: "auto",
+			visualDiff: false,
 			reportBranch: "file-diff-reports",
 			reportPath: "",
 			pagesUrl: "",
@@ -43,16 +44,28 @@ describe("readInputs", () => {
 			normalizeNames: [],
 			ignorePatterns: [],
 			renameThreshold: 50,
+			screenshots: { patterns: [], root: "", basePath: "/", viewport: "1280x800", limit: 30, chrome: "" },
 		});
 	});
 
+	it("reads the screenshot settings", () => {
+		const inputs = readInputs(coreWith({ "visual-diff": "true", screenshots: "frames/**/index.html", "screenshot-root": "/preview/_site/", "screenshot-base-path": "/repo/", "screenshot-viewport": "800x600", "screenshot-limit": "5", "chrome-path": "/bin/chrome" }));
+		expect(inputs.visualDiff).toBe(true);
+		expect(inputs.screenshots).toEqual({ patterns: ["frames/**/index.html"], root: "preview/_site", basePath: "/repo/", viewport: "800x600", limit: 5, chrome: "/bin/chrome" });
+	});
+
 	it("reads and normalizes provided values", () => {
-		const inputs = readInputs(coreWith({ "visual-diff": " Branch ", "report-branch": "reports/diffs", "pages-url": "https://example.com/docs/", "max-diff-size": "1024", "max-diff-lines": "0", comment: "false", "read-package-json": "false", extensions: "css\njs", "file-glob-pattern": "**/dist/**\n!**/*.map", "comment-header": "  ## CSS  " }));
-		expect(inputs).toMatchObject({ visualDiff: "branch", reportBranch: "reports/diffs", pagesUrl: "https://example.com/docs/", maxDiffSize: 1024, maxDiffLines: 0, comment: false, readPackageJson: false, extensions: ["css", "js"], fileGlobPattern: ["**/dist/**", "!**/*.map"], commentHeader: "## CSS" });
+		const inputs = readInputs(coreWith({ report: " Branch ", "report-branch": "reports/diffs", "pages-url": "https://example.com/docs/", "max-diff-size": "1024", "max-diff-lines": "0", comment: "false", "read-package-json": "false", extensions: "css\njs", "file-glob-pattern": "**/dist/**\n!**/*.map", "comment-header": "  ## CSS  " }));
+		expect(inputs).toMatchObject({ report: "branch", reportBranch: "reports/diffs", pagesUrl: "https://example.com/docs/", maxDiffSize: 1024, maxDiffLines: 0, comment: false, readPackageJson: false, extensions: ["css", "js"], fileGlobPattern: ["**/dist/**", "!**/*.map"], commentHeader: "## CSS" });
 	});
 
 	it.each([
-		[{ "visual-diff": "html" }, /Invalid visual-diff "html"/],
+		[{ report: "html" }, /Invalid report "html"/],
+		[{ "visual-diff": "branch" }, /Move "branch" to the report input/],
+		[{ "visual-diff": "none" }, /which has no none/],
+		[{ "visual-diff": "true" }, /screenshots is empty/],
+		[{ "visual-diff": "true", screenshots: "*.html", "screenshot-viewport": "wide" }, /Invalid screenshot-viewport/],
+		[{ "screenshot-root": "../up" }, /Invalid screenshot-root/],
 		[{ "max-diff-size": "-1" }, /Invalid max-diff-size "-1"/],
 		[{ "max-diff-size": "1.5" }, /Invalid max-diff-size "1.5"/],
 		[{ "max-diff-size": "lots" }, /Invalid max-diff-size "lots"/],
@@ -87,7 +100,7 @@ describe("readInputs", () => {
 		expect(readInputs(coreWith({ "report-path": "/file-diff/reports/" })).reportPath).toBe("file-diff/reports");
 	});
 
-	it("lists the visual-diff modes", () => {
-		expect(VISUAL_DIFF_MODES).toEqual(["auto", "summary", "branch", "none"]);
+	it("lists the report modes", () => {
+		expect(REPORT_MODES).toEqual(["auto", "branch", "summary"]);
 	});
 });

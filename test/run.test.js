@@ -132,7 +132,7 @@ describe("run", () => {
 	it("lists only changed rows in the comment, and every file in the job summary", async () => {
 		put(head, { "packages/foo/dist/other.css": "x\n", "packages/bar/dist/index.css": "y\n" });
 		put(base, { "packages/foo/dist/other.css": "x\n", "packages/bar/dist/index.css": "y\n" });
-		const state = await go(inputs({ "visual-diff": "none" }), { env: { GITHUB_STEP_SUMMARY: "set", GITHUB_REPOSITORY: "o/r", GITHUB_RUN_ID: "9" } });
+		const state = await go(inputs({ report: "summary" }), { env: { GITHUB_STEP_SUMMARY: "set", GITHUB_REPOSITORY: "o/r", GITHUB_RUN_ID: "9" } });
 		const body = fake.comments[0].body;
 		expect(body).not.toContain("other.css");
 		expect(body).not.toContain("#### bar");
@@ -143,18 +143,18 @@ describe("run", () => {
 
 	it("reports a same-size content change as changed", async () => {
 		put(head, { "packages/foo/dist/index.css": "b\n" });
-		const state = await go(inputs({ "visual-diff": "none", comment: "false" }));
+		const state = await go(inputs({ report: "summary", comment: "false" }));
 		expect(state.outputs["has-changed"]).toBe("true");
 		expect(state.info.join("\n")).toContain("No change in total size");
 	});
 
 	it("publishes the page, links it in one sticky comment, and updates that comment on the next run", async () => {
-		const values = inputs({ "visual-diff": "branch", "pages-url": "https://o.github.io/r/" });
+		const values = inputs({ report: "branch", "pages-url": "https://o.github.io/r/" });
 		const first = await go(values);
 		expect(first.outputs["report-url"]).toBe("https://o.github.io/r/pr-7/");
 		expect(Object.keys(fake.files("file-diff-reports")).sort()).toEqual([".nojekyll", "pr-7/index.html"]);
 		expect(fake.comments).toHaveLength(1);
-		expect(fake.comments[0].body).toContain("[View the visual diff](https://o.github.io/r/pr-7/)");
+		expect(fake.comments[0].body).toContain("[View the report](https://o.github.io/r/pr-7/)");
 		expect(fake.comments[0].body).toContain("**Changed files**: 1");
 
 		put(head, { "packages/foo/dist/index.css": "a\nb\nc\nd\n" });
@@ -165,7 +165,7 @@ describe("run", () => {
 	});
 
 	it("removes the report when the pull request closes and posts nothing", async () => {
-		const values = inputs({ "visual-diff": "branch", "pages-url": "https://o.github.io/r/" });
+		const values = inputs({ report: "branch", "pages-url": "https://o.github.io/r/" });
 		await go(values);
 		const state = await go(values, { context: prContext({ action: "closed" }) });
 		expect(state.info.some((line) => line.startsWith("Removed pr-7/"))).toBe(true);
@@ -177,8 +177,8 @@ describe("run", () => {
 	it("falls back to the job summary link when publishing fails", async () => {
 		octokit = { rest: { git: { createBlob: async () => Promise.reject(Object.assign(new Error("Resource not accessible by integration"), { status: 403 })) } }, paginate: { iterator: () => (async function* () {})() } };
 		octokit.rest.issues = { listComments: () => {}, createComment: async () => ({ data: { id: 1 } }) };
-		const state = await go(inputs({ "visual-diff": "branch" }), { env: { GITHUB_REPOSITORY: "o/r", GITHUB_RUN_ID: "9" } });
-		expect(state.warnings.join("\n")).toMatch(/Unable to publish the visual diff.*Resource not accessible/);
+		const state = await go(inputs({ report: "branch" }), { env: { GITHUB_REPOSITORY: "o/r", GITHUB_RUN_ID: "9" } });
+		expect(state.warnings.join("\n")).toMatch(/Unable to publish the report.*Resource not accessible/);
 		expect(state.outputs["report-url"]).toBe("https://github.com/o/r/actions/runs/9");
 	});
 
@@ -204,7 +204,8 @@ describe("run", () => {
 		const many = (size) => Object.fromEntries(Array.from({ length: 1500 }, (_, i) => [`packages/big/dist/file${i}.js`, "x".repeat((i % 50) + size)]));
 		put(head, { "packages/big/package.json": '{"main":"dist/file0.js"}', ...many(2) });
 		put(base, { "packages/big/package.json": '{"main":"dist/file0.js"}', ...many(1) });
-		const state = await go(inputs({ "visual-diff": "none" }), { env: { GITHUB_RUN_ID: "1" } });
+		// Line diffs aren't what this test measures; skip them.
+		const state = await go(inputs({ report: "summary", "max-diff-size": "0" }), { env: { GITHUB_RUN_ID: "1" } });
 		expect(fake.comments[0].body.length).toBeLessThanOrEqual(65536);
 		expect(fake.comments[0].body).toMatch(/more files not shown/);
 		expect(fake.comments[0].body).toContain("Some rows were left out to fit GitHub's comment limit.");
@@ -229,15 +230,9 @@ describe("run", () => {
 		expect(state.summary).not.toContain("🆕");
 	});
 
-	it("turns the visual diff off", async () => {
-		const state = await go(inputs({ "visual-diff": "none" }));
-		expect(fake.comments[0].body).not.toContain("View the visual diff");
-		expect(fake.comments[0].body).not.toContain("**Changed files**");
-		expect(state.outputs["report-url"]).toBe("");
-	});
-
 	it("rejects invalid inputs before doing any work", async () => {
-		await expect(go(inputs({ "visual-diff": "pdf" }))).rejects.toThrow(/Invalid visual-diff/);
+		await expect(go(inputs({ report: "pdf" }))).rejects.toThrow(/Invalid report/);
+		await expect(go(inputs({ "visual-diff": "none" }))).rejects.toThrow(/Move "none" to the report input/);
 		expect(fake.calls).toEqual([]);
 	});
 
@@ -247,7 +242,7 @@ describe("run", () => {
 
 	it("doesn't touch the API when there is nothing to send", async () => {
 		const spy = vi.fn(() => octokit);
-		const core = makeCore(inputs({ comment: "false", "visual-diff": "summary" }));
+		const core = makeCore(inputs({ comment: "false", report: "summary" }));
 		await run({ core, context: prContext(), getOctokit: spy, env: {} });
 		expect(spy).not.toHaveBeenCalled();
 	});

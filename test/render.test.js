@@ -108,7 +108,7 @@ describe("renderSummaryMarkdown", () => {
 		expect(md).toContain("#### `bin.dat` — ✏️ modified\n");
 		expect(renderSummaryMarkdown({ rows, hasBase: true, changes: { ...changes, text: [change("b-new.js", { from: "b-old.js" })] } })).toContain("#### `b-new.js` — ✏️ modified (renamed from `b-old.js`)");
 		expect(md).toContain("🖼️ Visual diffs (1)");
-		expect(md).toContain("visual-diff: branch");
+		expect(md).toContain("report: branch");
 	});
 
 	it("omits diffs past the budget and links the full report", () => {
