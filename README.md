@@ -116,14 +116,6 @@ If `base-path` is omitted, or the directory does not exist, the action reports h
 | `comment`           | no       | `"true"`                  | Whether to post or update the pull request comment.                                                                                                                                                                                                                                                     |
 | `comment-header`    | no       | `## File metrics`         | First line of the comment. Also used to derive the hidden marker that keeps the comment sticky across runs, so use distinct headers if you run the action more than once per pull request.                                                                                                              |
 | `report` | no | `auto` | Where the report linked from the comment lives: `auto`, `summary` or `branch`. See [Report](#report). |
-| `screenshots` | no | — | Globs, one per line and relative to `screenshot-root`, for the HTML pages to screenshot on both branches, such as `frames/**/index.html`. Setting it turns screenshots on. See [Screenshots](#screenshots). |
-| `screenshot-root` | no | — | Folder, relative to `head-path` and `base-path`, served as the site root while rendering, such as `preview/_site`. |
-| `screenshot-base-path` | no | `/` | URL path the built site expects to be served at, such as `/my-repo/` for a build with a path prefix. |
-| `screenshot-viewport` | no | `1280x800` | Browser window for screenshots, as `<width>x<height>`. |
-| `screenshot-limit` | no | `30` | Most pages rendered on each side. `0` turns screenshots off. |
-| `chrome-path` | no | — | Chrome or Chromium executable. Found on its own on GitHub-hosted runners, or from `CHROME_PATH`. |
-| `report-branch`     | no       | `file-diff-reports`       | Branch the HTML report is committed to when `report` is `branch`. Created as an orphan branch when missing.                                                                                                                                                                                        |
-| `report-path` | no | — | Folder on `report-branch` for the reports, such as `file-diff` on a `gh-pages` branch that also serves a site. When set, reports are added as normal commits and the rest of the branch is left alone. See [Sharing a Pages branch](#sharing-a-pages-branch). |
 | `pages-url`         | no       | —                         | Base URL that serves `report-branch`. Defaults to the repository's GitHub Pages URL.                                                                                                                                                                                                                    |
 | `max-diff-size`     | no       | `262144`                  | Largest file, in bytes, that gets a line diff. Larger files are listed without one.                                                                                                                                                                                                                     |
 | `max-diff-lines`    | no       | `20000`                   | Most diff lines kept for the whole report. A diff that would go over is left out of the report, with its line counts kept. `0` leaves out every diff.                                                                                                                                                   |
@@ -144,7 +136,7 @@ The report opens with summary cards (total size, files changed, lines, images), 
 
 1. **Overview**: base and head size per file, grouped by package, with log-scale bars. File names link to their diff.
 2. **Code**: a diff per changed text file, with a file list, unified or split layout, and word-level highlights on the lines that were edited into one another. Minified, `.gz` and `.map` siblings are skipped. Binary files, unreadable files and files over `max-diff-size` are listed without a diff, with the reason. Once the report holds `max-diff-lines` lines, further diffs are left out but keep their +/− counts. Each diff is stored once in the page and its rows are built when the file opens, so a large report stays fast; find-in-page only searches files that are open.
-3. **Visual**: changed images (`png`, `jpg`, `gif`, `svg`, `webp`, `avif`, `ico`, `bmp`) and, with `screenshots` set, screenshots of pages that look different, compared side by side, as an overlay with an opacity slider, with a swipe slider (drag the image or use the range control), or as a difference blend. Background (checker, light, dark) and zoom (fit, 1×, 2×, 4×) controls; <kbd>J</kbd>/<kbd>K</kbd> switch images. Only shown when an image changed.
+3. **Visual**: changed images (`png`, `jpg`, `gif`, `svg`, `webp`, `avif`, `ico`, `bmp`) compared side by side, as an overlay with an opacity slider, with a swipe slider (drag the image or use the range control), or as a difference blend. Background (checker, light, dark) and zoom (fit, 1×, 2×, 4×) controls; <kbd>J</kbd>/<kbd>K</kbd> switch images. Only shown when an image changed.
 
 The full page (cards, tabs, split view and image compare modes) needs `report: branch`. The job summary shows the same data as collapsible sections without the interactive controls.
 
@@ -213,27 +205,6 @@ report-path: file-diff
 - Reports go to `gh-pages/file-diff/pr-<number>/` as normal commits, and nothing outside that folder changes.
 - With the default `auto`, no Pages setting changes: Pages already serves `gh-pages`.
 - Whatever deploys the site must leave `file-diff/` in place. A deploy that replaces the whole branch, or syncs with `--delete`, removes the reports.
-
-### Screenshots
-
-A component library's built CSS can change how a page looks without any change to its HTML. List the built pages in `screenshots` to screenshot them on both branches and add the ones that look different to the report's **Visual** tab, where the image compare modes apply.
-
-```yaml
-- uses: allonsy-studio/actions-file-diff@v0
-  with:
-      base-path: ${{ github.workspace }}/base
-      file-glob-pattern: |
-          preview/_site/**
-          !base/**
-      screenshot-root: preview/_site
-      screenshots: frames/**/index.html
-```
-
-- The action serves `screenshot-root` from each tree on a local port and renders each page with headless Chrome, which GitHub-hosted runners include. Elsewhere, set `chrome-path` or `CHROME_PATH`.
-- A page is rendered when it changed. When a stylesheet, script or other non-HTML file under `screenshot-root` changed, every matching page is, up to `screenshot-limit` per side.
-- Pages whose screenshots are identical are left out. A page that fails to render is left out with a warning.
-- The pages, and the styles and scripts they load, must be in the measured files (`file-glob-pattern`). Small pages, such as story frames, compare better than whole documentation pages.
-- Leave `screenshots` empty for projects without visual output. The report still compares the built files.
 
 ### Hashed and renamed files
 

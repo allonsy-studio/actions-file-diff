@@ -10944,7 +10944,7 @@ var require_mock_interceptor = __commonJS({
 var require_mock_client = __commonJS({
   "node_modules/undici/lib/mock/mock-client.js"(exports, module) {
     "use strict";
-    var { promisify: promisify3 } = __require("node:util");
+    var { promisify: promisify2 } = __require("node:util");
     var Client = require_client();
     var { buildMockDispatch } = require_mock_utils();
     var {
@@ -10984,7 +10984,7 @@ var require_mock_client = __commonJS({
         return new MockInterceptor(opts, this[kDispatches]);
       }
       async [kClose]() {
-        await promisify3(this[kOriginalClose])();
+        await promisify2(this[kOriginalClose])();
         this[kConnected] = 0;
         this[kMockAgent][Symbols.kClients].delete(this[kOrigin]);
       }
@@ -10997,7 +10997,7 @@ var require_mock_client = __commonJS({
 var require_mock_pool = __commonJS({
   "node_modules/undici/lib/mock/mock-pool.js"(exports, module) {
     "use strict";
-    var { promisify: promisify3 } = __require("node:util");
+    var { promisify: promisify2 } = __require("node:util");
     var Pool = require_pool();
     var { buildMockDispatch } = require_mock_utils();
     var {
@@ -11037,7 +11037,7 @@ var require_mock_pool = __commonJS({
         return new MockInterceptor(opts, this[kDispatches]);
       }
       async [kClose]() {
-        await promisify3(this[kOriginalClose])();
+        await promisify2(this[kOriginalClose])();
         this[kConnected] = 0;
         this[kMockAgent][Symbols.kClients].delete(this[kOrigin]);
       }
@@ -29000,135 +29000,6 @@ function matchRenames({ headMap, baseMap, headRoot, baseRoot, normalizeNames = [
   return { baseMap: remapped, renames, timedOut };
 }
 
-// src/screenshots.js
-import { execFile as execFile2 } from "node:child_process";
-import { existsSync as existsSync5, mkdirSync, mkdtempSync as mkdtempSync2, readFileSync as readFileSync5, rmSync as rmSync2, statSync as statSync2 } from "node:fs";
-import { createServer } from "node:http";
-import { tmpdir as tmpdir2 } from "node:os";
-import { dirname as dirname5, extname as extname2, join as join8, matchesGlob, normalize, sep as sep8 } from "node:path";
-import { promisify as promisify2 } from "node:util";
-var execFileAsync2 = promisify2(execFile2);
-var DEFAULT_SCREENSHOT_LIMIT = 30;
-var DEFAULT_SCREENSHOT_VIEWPORT = "1280x800";
-var SCREENSHOT_TIMEOUT = 3e4;
-var SCREENSHOT_CONCURRENCY = 4;
-var CHROME_CANDIDATES = {
-  linux: ["/usr/bin/google-chrome", "/usr/bin/google-chrome-stable", "/usr/bin/chromium", "/usr/bin/chromium-browser"],
-  darwin: ["/Applications/Google Chrome.app/Contents/MacOS/Google Chrome", "/Applications/Chromium.app/Contents/MacOS/Chromium"],
-  win32: ["C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe", "C:\\Program Files (x86)\\Google\\Chrome\\Application\\chrome.exe"]
-};
-var CONTENT_TYPES = {
-  ".html": "text/html; charset=utf-8",
-  ".css": "text/css; charset=utf-8",
-  ".js": "text/javascript; charset=utf-8",
-  ".mjs": "text/javascript; charset=utf-8",
-  ".json": "application/json",
-  ".svg": "image/svg+xml",
-  ".png": "image/png",
-  ".jpg": "image/jpeg",
-  ".jpeg": "image/jpeg",
-  ".gif": "image/gif",
-  ".webp": "image/webp",
-  ".avif": "image/avif",
-  ".ico": "image/x-icon",
-  ".woff": "font/woff",
-  ".woff2": "font/woff2",
-  ".ttf": "font/ttf",
-  ".otf": "font/otf"
-};
-function findChrome({ chrome, env = process.env, platform: platform2 = process.platform, exists: exists2 = existsSync5 } = {}) {
-  return [chrome, env.CHROME_PATH, ...CHROME_CANDIDATES[platform2] ?? []].find((path11) => path11 && exists2(path11));
-}
-function parseViewport(viewport) {
-  const match3 = /^(\d+)x(\d+)$/.exec(String(viewport).trim());
-  if (!match3 || Number(match3[1]) < 1 || Number(match3[2]) < 1) throw new Error(`Invalid screenshot-viewport "${viewport}"; expected <width>x<height>, such as 1280x800.`);
-  return { width: Number(match3[1]), height: Number(match3[2]) };
-}
-function screenshotPages({ headMap, baseMap, changed, patterns, root = "" }) {
-  const prefix = root ? `${root.replace(/\/+$/, "")}/` : "";
-  const under = (file) => file.startsWith(prefix);
-  const matches = (file) => under(file) && /\.html?$/i.test(file) && patterns.some((pattern) => matchesGlob(file.slice(prefix.length), pattern));
-  const pages = [.../* @__PURE__ */ new Set([...headMap.keys(), ...baseMap.keys()])].filter(matches).sort();
-  const assetChanged = [...changed].some((file) => under(file) && !/\.html?$/i.test(file));
-  return assetChanged ? pages : pages.filter((file) => changed.has(file));
-}
-async function serveFolder(dir, basePath = "/") {
-  const prefix = `/${basePath.replace(/^\/+|\/+$/g, "")}/`.replace("//", "/");
-  const server = createServer((request2, response) => {
-    const path11 = decodeURIComponent(new URL(request2.url, "http://localhost").pathname);
-    if (!path11.startsWith(prefix)) return response.writeHead(404).end();
-    let file = normalize(join8(dir, path11.slice(prefix.length)));
-    if (file !== dir && !file.startsWith(dir + sep8)) return response.writeHead(403).end();
-    try {
-      if (statSync2(file).isDirectory()) file = join8(file, "index.html");
-      const body = readFileSync5(file);
-      response.writeHead(200, { "content-type": CONTENT_TYPES[extname2(file).toLowerCase()] ?? "application/octet-stream" }).end(body);
-    } catch {
-      response.writeHead(404).end();
-    }
-  });
-  await new Promise((resolve2) => server.listen(0, "127.0.0.1", resolve2));
-  return { url: `http://127.0.0.1:${server.address().port}${prefix}`, close: () => new Promise((resolve2) => server.close(() => resolve2())) };
-}
-async function capture({ chrome, url, out, viewport, exec: exec2 = execFileAsync2 }) {
-  mkdirSync(dirname5(out), { recursive: true });
-  await exec2(chrome, ["--headless=new", "--disable-gpu", "--no-sandbox", "--hide-scrollbars", "--no-first-run", "--force-color-profile=srgb", "--force-device-scale-factor=1", `--window-size=${viewport.width},${viewport.height}`, "--virtual-time-budget=5000", `--screenshot=${out}`, url], { timeout: SCREENSHOT_TIMEOUT });
-  if (!existsSync5(out)) throw new Error("Chrome wrote no screenshot");
-}
-async function collectScreenshots({ headMap, baseMap, changed, headRoot, baseRoot, screenshots, exec: exec2, env, platform: platform2, core }) {
-  const none = { images: [], cleanup: () => {
-  } };
-  const { patterns = [], root = "", basePath = "/", viewport = DEFAULT_SCREENSHOT_VIEWPORT, limit = DEFAULT_SCREENSHOT_LIMIT, chrome: chromePath } = screenshots ?? {};
-  if (patterns.length === 0 || limit === 0) return none;
-  const pages = screenshotPages({ headMap, baseMap, changed, patterns, root });
-  if (pages.length === 0) return none;
-  const chrome = findChrome({ chrome: chromePath, env, platform: platform2 });
-  if (!chrome) {
-    core?.warning?.("Chrome or Chromium wasn't found, so pages are not screenshotted. Set chrome-path, or run on a GitHub-hosted runner, which has Chrome.");
-    return none;
-  }
-  if (pages.length > limit) core?.warning?.(`Screenshotting the first ${limit} of ${pages.length} changed pages; raise screenshot-limit to render more.`);
-  const picked = pages.slice(0, limit);
-  const size = parseViewport(viewport);
-  const scratch = mkdtempSync2(join8(tmpdir2(), "file-diff-shots-"));
-  const cleanup = () => rmSync2(scratch, { recursive: true, force: true });
-  const prefix = root ? `${root.replace(/\/+$/, "")}/` : "";
-  const sides = [
-    ["head", headRoot, headMap],
-    ["base", baseRoot, baseMap]
-  ].filter(([, treeRoot]) => treeRoot);
-  const servers = await Promise.all(sides.map(([, treeRoot]) => serveFolder(join8(treeRoot, root), basePath)));
-  const shots = new Map(picked.map((page) => [page, {}]));
-  let failed = 0;
-  try {
-    const jobs = sides.flatMap(([side, , map], index) => picked.filter((page) => map.has(page)).map((page) => ({ side, page, server: servers[index] })));
-    await mapLimit(jobs, SCREENSHOT_CONCURRENCY, async ({ side, page, server }) => {
-      const rel = page.slice(prefix.length);
-      const out = join8(scratch, side, rel.replace(/\.html?$/i, ".png"));
-      try {
-        await capture({ chrome, url: server.url + rel.split("/").map(encodeURIComponent).join("/").replace(/(^|\/)index\.html?$/i, "$1"), out, viewport: size, exec: exec2 });
-        shots.get(page)[side] = out;
-      } catch {
-        failed++;
-      }
-    });
-  } finally {
-    await Promise.all(servers.map((server) => server.close()));
-  }
-  if (failed > 0) core?.warning?.(`${failed} screenshot${failed === 1 ? "" : "s"} failed; those pages are left out of the report.`);
-  const images = [];
-  shots.forEach(({ head, base }, page) => {
-    if (headMap.has(page) && !head || baseRoot && baseMap.has(page) && !base) return;
-    const headBytes = head ? readFileSync5(head) : void 0;
-    const baseBytes = base ? readFileSync5(base) : void 0;
-    if (headBytes && baseBytes && headBytes.equals(baseBytes)) return;
-    const status = headBytes && baseBytes ? "modified" : headBytes ? "added" : "removed";
-    images.push({ file: `screenshots/${page.slice(prefix.length).replace(/\.html?$/i, ".png")}`, page, screenshot: true, status, headByteSize: headBytes?.length, baseByteSize: baseBytes?.length, headPath: head, basePath: base });
-  });
-  core?.info?.(`Screenshotted ${picked.length} page${picked.length === 1 ? "" : "s"}; ${images.length} look different.`);
-  return { images, cleanup };
-}
-
 // src/inputs.js
 var REPORT_MODES = ["auto", "branch", "summary"];
 var BRANCH_NAME = /^[A-Za-z0-9._-]+(?:\/[A-Za-z0-9._-]+)*$/;
@@ -29145,18 +29016,13 @@ function readInputs(core) {
   const report = text("report", "auto").toLowerCase();
   if (!REPORT_MODES.includes(report)) throw new Error(`Invalid report "${report}"; expected one of: ${REPORT_MODES.join(", ")}.`);
   const legacyVisual = text("visual-diff").toLowerCase();
-  if (legacyVisual) throw new Error(`visual-diff was removed. ${["auto", "summary", "branch"].includes(legacyVisual) ? `Move "${legacyVisual}" to the report input.` : legacyVisual === "none" ? "Delete it: the report is always written." : "Delete it, and list pages in screenshots to turn screenshots on."}`);
+  if (legacyVisual) throw new Error(`visual-diff was removed. ${["auto", "summary", "branch"].includes(legacyVisual) ? `Move "${legacyVisual}" to the report input.` : "Delete it: the report is always written."}`);
   const reportBranch = text("report-branch", DEFAULT_REPORT_BRANCH);
   if (!BRANCH_NAME.test(reportBranch) || reportBranch.includes("..") || reportBranch.endsWith(".lock") || reportBranch.endsWith(".")) throw new Error(`Invalid report-branch "${reportBranch}"; use letters, digits, ".", "_", "-" and "/" in a valid git branch name.`);
   const reportPath = text("report-path").replace(/^\/+|\/+$/g, "");
   if (reportPath && (!BRANCH_NAME.test(reportPath) || reportPath.split("/").some((part) => part === "." || part === ".."))) throw new Error(`Invalid report-path "${reportPath}"; use folder names of letters, digits, ".", "_" and "-", separated by "/".`);
   const renameThreshold = count("rename-threshold", DEFAULT_RENAME_THRESHOLD);
   if (renameThreshold > 100) throw new Error(`Invalid rename-threshold "${renameThreshold}"; expected a percentage from 0 to 100.`);
-  const screenshotViewport = text("screenshot-viewport", DEFAULT_SCREENSHOT_VIEWPORT);
-  parseViewport(screenshotViewport);
-  const screenshotRoot = text("screenshot-root").replace(/^\/+|\/+$/g, "");
-  if (screenshotRoot.split("/").includes("..")) throw new Error(`Invalid screenshot-root "${screenshotRoot}"; use a folder inside head-path.`);
-  const screenshotPatterns = core.getMultilineInput("screenshots", { trimWhitespace: true });
   const pagesUrl = text("pages-url");
   if (pagesUrl) {
     let url;
@@ -29186,20 +29052,12 @@ function readInputs(core) {
     maxDiffLines: count("max-diff-lines", DEFAULT_MAX_DIFF_LINES),
     normalizeNames: compileNamePatterns(core.getMultilineInput("normalize-names", { trimWhitespace: true })),
     ignorePatterns: compileNamePatterns(core.getMultilineInput("ignore-patterns", { trimWhitespace: true }), "ignore-patterns"),
-    renameThreshold,
-    screenshots: {
-      patterns: screenshotPatterns,
-      root: screenshotRoot,
-      basePath: text("screenshot-base-path", "/"),
-      viewport: screenshotViewport,
-      limit: count("screenshot-limit", DEFAULT_SCREENSHOT_LIMIT),
-      chrome: text("chrome-path")
-    }
+    renameThreshold
   };
 }
 
 // src/page.js
-import { readFileSync as readFileSync6 } from "node:fs";
+import { readFileSync as readFileSync5 } from "node:fs";
 
 // node_modules/diff/libesm/diff/base.js
 var Diff = class {
@@ -31170,7 +31028,7 @@ function reportFiles(options) {
       ["base", image.basePath, image.baseByteSize]
     ].forEach(([side, path11, size]) => {
       if (!path11 || size > MAX_IMAGE_SIZE) return;
-      files.push({ path: `images/${side}/${image.file}`, content: readFileSync6(path11) });
+      files.push({ path: `images/${side}/${image.file}`, content: readFileSync5(path11) });
       urls[side] = `images/${side}/${encodePath(image.file)}`;
     });
     imageUrls.set(image.file, urls);
@@ -31214,14 +31072,7 @@ async function run({ core, context: context3, getOctokit: getOctokit2, env = pro
   if (timedOut) core.warning("Stopped matching renamed files after 30 seconds; some may show as added and removed. Add normalize-names patterns or narrow file-glob-pattern.");
   if (renames.size > 0) core.info(`Matched ${renames.size} renamed file${renames.size === 1 ? "" : "s"} between base and head.`);
   const changes = await collectChanges({ headMap, baseMap, headRoot: inputs.headPath, baseRoot: inputs.basePath, renames, ignorePatterns: inputs.ignorePatterns, extensions: inputs.extensions, maxDiffSize: inputs.maxDiffSize, maxDiffLines: inputs.maxDiffLines, core });
-  const shots = inputs.screenshots.patterns.length > 0 ? await collectScreenshots({ headMap, baseMap, changed: changes.changed, headRoot: inputs.headPath, baseRoot: hasBase ? inputs.basePath : void 0, screenshots: inputs.screenshots, env, core }) : { images: [], cleanup: () => {
-  } };
-  changes.images.push(...shots.images);
-  try {
-    await report_({ core, context: context3, env, inputs, pullRequest, dir, keepHistory, octokit, mode, pagesUrl, headMap, baseMap, hasBase, changes });
-  } finally {
-    shots.cleanup();
-  }
+  await report_({ core, context: context3, env, inputs, pullRequest, dir, keepHistory, octokit, mode, pagesUrl, headMap, baseMap, hasBase, changes });
 }
 async function report_({ core, context: context3, env, inputs, pullRequest, dir, keepHistory, octokit, mode, pagesUrl, headMap, baseMap, hasBase, changes }) {
   const reportOptions = { headMap, baseMap, hasBase, changed: changes.changed, rootPath: inputs.headPath, buildDir: inputs.buildDir, mainFile: inputs.mainFile, readPackageJson: inputs.readPackageJson, extensions: inputs.extensions, core };

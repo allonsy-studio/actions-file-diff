@@ -7,7 +7,6 @@ import { DEFAULT_MAX_DIFF_LINES, DEFAULT_MAX_DIFF_SIZE } from "./changes.js";
 import { DEFAULT_REPORT_BRANCH } from "./publish.js";
 import { compileNamePatterns, DEFAULT_RENAME_THRESHOLD } from "./renames.js";
 import { DEFAULT_BUILD_DIR, DEFAULT_MAIN_FILE } from "./report.js";
-import { DEFAULT_SCREENSHOT_LIMIT, DEFAULT_SCREENSHOT_VIEWPORT, parseViewport } from "./screenshots.js";
 
 /** Accepted values for the `report` input. */
 export const REPORT_MODES = ["auto", "branch", "summary"];
@@ -36,7 +35,6 @@ const BRANCH_NAME = /^[A-Za-z0-9._-]+(?:\/[A-Za-z0-9._-]+)*$/;
  * @property {RegExp[]} normalizeNames
  * @property {RegExp[]} ignorePatterns
  * @property {number} renameThreshold 0–100; 0 turns similarity matching off.
- * @property {import("./screenshots.js").ScreenshotOptions} screenshots
  */
 
 /**
@@ -62,7 +60,7 @@ export function readInputs(core) {
 
 	// visual-diff was removed in 0.5; say where its setting went.
 	const legacyVisual = text("visual-diff").toLowerCase();
-	if (legacyVisual) throw new Error(`visual-diff was removed. ${["auto", "summary", "branch"].includes(legacyVisual) ? `Move "${legacyVisual}" to the report input.` : legacyVisual === "none" ? "Delete it: the report is always written." : "Delete it, and list pages in screenshots to turn screenshots on."}`);
+	if (legacyVisual) throw new Error(`visual-diff was removed. ${["auto", "summary", "branch"].includes(legacyVisual) ? `Move "${legacyVisual}" to the report input.` : "Delete it: the report is always written."}`);
 
 	const reportBranch = text("report-branch", DEFAULT_REPORT_BRANCH);
 	if (!BRANCH_NAME.test(reportBranch) || reportBranch.includes("..") || reportBranch.endsWith(".lock") || reportBranch.endsWith(".")) throw new Error(`Invalid report-branch "${reportBranch}"; use letters, digits, ".", "_", "-" and "/" in a valid git branch name.`);
@@ -72,13 +70,6 @@ export function readInputs(core) {
 
 	const renameThreshold = count("rename-threshold", DEFAULT_RENAME_THRESHOLD);
 	if (renameThreshold > 100) throw new Error(`Invalid rename-threshold "${renameThreshold}"; expected a percentage from 0 to 100.`);
-
-	const screenshotViewport = text("screenshot-viewport", DEFAULT_SCREENSHOT_VIEWPORT);
-	parseViewport(screenshotViewport);
-	const screenshotRoot = text("screenshot-root").replace(/^\/+|\/+$/g, "");
-	if (screenshotRoot.split("/").includes("..")) throw new Error(`Invalid screenshot-root "${screenshotRoot}"; use a folder inside head-path.`);
-
-	const screenshotPatterns = core.getMultilineInput("screenshots", { trimWhitespace: true });
 
 	const pagesUrl = text("pages-url");
 	if (pagesUrl) {
@@ -111,13 +102,5 @@ export function readInputs(core) {
 		normalizeNames: compileNamePatterns(core.getMultilineInput("normalize-names", { trimWhitespace: true })),
 		ignorePatterns: compileNamePatterns(core.getMultilineInput("ignore-patterns", { trimWhitespace: true }), "ignore-patterns"),
 		renameThreshold,
-		screenshots: {
-			patterns: screenshotPatterns,
-			root: screenshotRoot,
-			basePath: text("screenshot-base-path", "/"),
-			viewport: screenshotViewport,
-			limit: count("screenshot-limit", DEFAULT_SCREENSHOT_LIMIT),
-			chrome: text("chrome-path"),
-		},
 	};
 }

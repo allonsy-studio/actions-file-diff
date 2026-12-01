@@ -74,30 +74,6 @@ inputs:
         description: Base URL that serves `report-branch`. Defaults to the repository's GitHub Pages URL.
         required: false
         default: ""
-    screenshots:
-        description: "Globs (one per line), relative to `screenshot-root`, for HTML pages to render with headless Chrome on head and base, such as `frames/**/index.html` for a component library's story frames. Setting it turns screenshots on; leave it empty for projects without visual output. Pages that look different are added to the report's image compare view. A changed page is rendered; when a stylesheet, script or other non-HTML file under `screenshot-root` changed, every matching page is."
-        required: false
-        default: ""
-    screenshot-root:
-        description: Folder, relative to `head-path` and `base-path`, served as the site root while rendering, such as `preview/_site`.
-        required: false
-        default: ""
-    screenshot-base-path:
-        description: URL path the built site expects to be served at, such as `/my-repo/` for a build with a path prefix.
-        required: false
-        default: "/"
-    screenshot-viewport:
-        description: Browser window for screenshots, as `<width>x<height>`.
-        required: false
-        default: "1280x800"
-    screenshot-limit:
-        description: Most pages rendered on each side. `0` turns screenshots off.
-        required: false
-        default: "30"
-    chrome-path:
-        description: Chrome or Chromium executable for screenshots. Found on its own on GitHub-hosted runners, or from `CHROME_PATH`.
-        required: false
-        default: ""
     max-diff-size:
         description: Largest file (in bytes) that gets a line diff. Larger files are listed without one.
         required: false

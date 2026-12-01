@@ -43,13 +43,7 @@ describe("readInputs", () => {
 			normalizeNames: [],
 			ignorePatterns: [],
 			renameThreshold: 50,
-			screenshots: { patterns: [], root: "", basePath: "/", viewport: "1280x800", limit: 30, chrome: "" },
 		});
-	});
-
-	it("reads the screenshot settings", () => {
-		const inputs = readInputs(coreWith({ screenshots: "frames/**/index.html", "screenshot-root": "/preview/_site/", "screenshot-base-path": "/repo/", "screenshot-viewport": "800x600", "screenshot-limit": "5", "chrome-path": "/bin/chrome" }));
-		expect(inputs.screenshots).toEqual({ patterns: ["frames/**/index.html"], root: "preview/_site", basePath: "/repo/", viewport: "800x600", limit: 5, chrome: "/bin/chrome" });
 	});
 
 	it("reads and normalizes provided values", () => {
@@ -61,9 +55,7 @@ describe("readInputs", () => {
 		[{ report: "html" }, /Invalid report "html"/],
 		[{ "visual-diff": "branch" }, /visual-diff was removed\. Move "branch" to the report input/],
 		[{ "visual-diff": "none" }, /the report is always written/],
-		[{ "visual-diff": "true" }, /list pages in screenshots/],
-		[{ screenshots: "*.html", "screenshot-viewport": "wide" }, /Invalid screenshot-viewport/],
-		[{ "screenshot-root": "../up" }, /Invalid screenshot-root/],
+		[{ "visual-diff": "true" }, /visual-diff was removed/],
 		[{ "max-diff-size": "-1" }, /Invalid max-diff-size "-1"/],
 		[{ "max-diff-size": "1.5" }, /Invalid max-diff-size "1.5"/],
 		[{ "max-diff-size": "lots" }, /Invalid max-diff-size "lots"/],
