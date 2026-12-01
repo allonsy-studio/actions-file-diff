@@ -28,7 +28,6 @@ const BRANCH_NAME = /^[A-Za-z0-9._-]+(?:\/[A-Za-z0-9._-]+)*$/;
  * @property {boolean} readPackageJson
  * @property {string[]} extensions
  * @property {"auto"|"branch"|"summary"} report Where the report page goes.
- * @property {boolean} visualDiff Whether to render pages to screenshots.
  * @property {string} reportBranch
  * @property {string} reportPath Empty, or a folder on `reportBranch` without leading or trailing slashes.
  * @property {string} pagesUrl Empty, or a validated http(s) URL.
@@ -61,10 +60,9 @@ export function readInputs(core) {
 	const report = text("report", "auto").toLowerCase();
 	if (!REPORT_MODES.includes(report)) throw new Error(`Invalid report "${report}"; expected one of: ${REPORT_MODES.join(", ")}.`);
 
-	// visual-diff took a publishing mode before 0.5; say where that setting went.
-	const rawVisual = text("visual-diff").toLowerCase();
-	if (["auto", "summary", "branch", "none"].includes(rawVisual)) throw new Error(`visual-diff now turns screenshots on or off ("true" or "false"). Move "${rawVisual}" to the report input${rawVisual === "none" ? ", which has no none: the report is always written" : ""}.`);
-	const visualDiff = flag("visual-diff", false);
+	// visual-diff was removed in 0.5; say where its setting went.
+	const legacyVisual = text("visual-diff").toLowerCase();
+	if (legacyVisual) throw new Error(`visual-diff was removed. ${["auto", "summary", "branch"].includes(legacyVisual) ? `Move "${legacyVisual}" to the report input.` : legacyVisual === "none" ? "Delete it: the report is always written." : "Delete it, and list pages in screenshots to turn screenshots on."}`);
 
 	const reportBranch = text("report-branch", DEFAULT_REPORT_BRANCH);
 	if (!BRANCH_NAME.test(reportBranch) || reportBranch.includes("..") || reportBranch.endsWith(".lock") || reportBranch.endsWith(".")) throw new Error(`Invalid report-branch "${reportBranch}"; use letters, digits, ".", "_", "-" and "/" in a valid git branch name.`);
@@ -81,7 +79,6 @@ export function readInputs(core) {
 	if (screenshotRoot.split("/").includes("..")) throw new Error(`Invalid screenshot-root "${screenshotRoot}"; use a folder inside head-path.`);
 
 	const screenshotPatterns = core.getMultilineInput("screenshots", { trimWhitespace: true });
-	if (visualDiff && screenshotPatterns.length === 0) throw new Error("visual-diff is on but screenshots is empty; list the pages to render, such as frames/**/index.html.");
 
 	const pagesUrl = text("pages-url");
 	if (pagesUrl) {
@@ -106,7 +103,6 @@ export function readInputs(core) {
 		readPackageJson: flag("read-package-json", true),
 		extensions: core.getMultilineInput("extensions", { trimWhitespace: true }),
 		report,
-		visualDiff,
 		reportBranch,
 		reportPath,
 		pagesUrl,

@@ -77,7 +77,7 @@ export async function run({ core, context, getOctokit, env = process.env }) {
 	// Content decides what changed, so a same-size edit counts and ignored noise doesn't.
 	const changes = await collectChanges({ headMap, baseMap, headRoot: inputs.headPath, baseRoot: inputs.basePath, renames, ignorePatterns: inputs.ignorePatterns, extensions: inputs.extensions, maxDiffSize: inputs.maxDiffSize, maxDiffLines: inputs.maxDiffLines, core });
 	// Rendered pages join the changed images, so the compare view shows them too.
-	const shots = inputs.visualDiff ? await collectScreenshots({ headMap, baseMap, changed: changes.changed, headRoot: inputs.headPath, baseRoot: hasBase ? inputs.basePath : undefined, screenshots: inputs.screenshots, env, core }) : { images: [], cleanup: () => {} };
+	const shots = inputs.screenshots.patterns.length > 0 ? await collectScreenshots({ headMap, baseMap, changed: changes.changed, headRoot: inputs.headPath, baseRoot: hasBase ? inputs.basePath : undefined, screenshots: inputs.screenshots, env, core }) : { images: [], cleanup: () => {} };
 	changes.images.push(...shots.images);
 	try {
 		await report_({ core, context, env, inputs, pullRequest, dir, keepHistory, octokit, mode, pagesUrl, headMap, baseMap, hasBase, changes });

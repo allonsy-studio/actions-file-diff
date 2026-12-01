@@ -29144,9 +29144,8 @@ function readInputs(core) {
   };
   const report = text("report", "auto").toLowerCase();
   if (!REPORT_MODES.includes(report)) throw new Error(`Invalid report "${report}"; expected one of: ${REPORT_MODES.join(", ")}.`);
-  const rawVisual = text("visual-diff").toLowerCase();
-  if (["auto", "summary", "branch", "none"].includes(rawVisual)) throw new Error(`visual-diff now turns screenshots on or off ("true" or "false"). Move "${rawVisual}" to the report input${rawVisual === "none" ? ", which has no none: the report is always written" : ""}.`);
-  const visualDiff = flag("visual-diff", false);
+  const legacyVisual = text("visual-diff").toLowerCase();
+  if (legacyVisual) throw new Error(`visual-diff was removed. ${["auto", "summary", "branch"].includes(legacyVisual) ? `Move "${legacyVisual}" to the report input.` : legacyVisual === "none" ? "Delete it: the report is always written." : "Delete it, and list pages in screenshots to turn screenshots on."}`);
   const reportBranch = text("report-branch", DEFAULT_REPORT_BRANCH);
   if (!BRANCH_NAME.test(reportBranch) || reportBranch.includes("..") || reportBranch.endsWith(".lock") || reportBranch.endsWith(".")) throw new Error(`Invalid report-branch "${reportBranch}"; use letters, digits, ".", "_", "-" and "/" in a valid git branch name.`);
   const reportPath = text("report-path").replace(/^\/+|\/+$/g, "");
@@ -29158,7 +29157,6 @@ function readInputs(core) {
   const screenshotRoot = text("screenshot-root").replace(/^\/+|\/+$/g, "");
   if (screenshotRoot.split("/").includes("..")) throw new Error(`Invalid screenshot-root "${screenshotRoot}"; use a folder inside head-path.`);
   const screenshotPatterns = core.getMultilineInput("screenshots", { trimWhitespace: true });
-  if (visualDiff && screenshotPatterns.length === 0) throw new Error("visual-diff is on but screenshots is empty; list the pages to render, such as frames/**/index.html.");
   const pagesUrl = text("pages-url");
   if (pagesUrl) {
     let url;
@@ -29181,7 +29179,6 @@ function readInputs(core) {
     readPackageJson: flag("read-package-json", true),
     extensions: core.getMultilineInput("extensions", { trimWhitespace: true }),
     report,
-    visualDiff,
     reportBranch,
     reportPath,
     pagesUrl,
@@ -31217,7 +31214,7 @@ async function run({ core, context: context3, getOctokit: getOctokit2, env = pro
   if (timedOut) core.warning("Stopped matching renamed files after 30 seconds; some may show as added and removed. Add normalize-names patterns or narrow file-glob-pattern.");
   if (renames.size > 0) core.info(`Matched ${renames.size} renamed file${renames.size === 1 ? "" : "s"} between base and head.`);
   const changes = await collectChanges({ headMap, baseMap, headRoot: inputs.headPath, baseRoot: inputs.basePath, renames, ignorePatterns: inputs.ignorePatterns, extensions: inputs.extensions, maxDiffSize: inputs.maxDiffSize, maxDiffLines: inputs.maxDiffLines, core });
-  const shots = inputs.visualDiff ? await collectScreenshots({ headMap, baseMap, changed: changes.changed, headRoot: inputs.headPath, baseRoot: hasBase ? inputs.basePath : void 0, screenshots: inputs.screenshots, env, core }) : { images: [], cleanup: () => {
+  const shots = inputs.screenshots.patterns.length > 0 ? await collectScreenshots({ headMap, baseMap, changed: changes.changed, headRoot: inputs.headPath, baseRoot: hasBase ? inputs.basePath : void 0, screenshots: inputs.screenshots, env, core }) : { images: [], cleanup: () => {
   } };
   changes.images.push(...shots.images);
   try {

@@ -232,7 +232,7 @@ describe("run", () => {
 
 	it("rejects invalid inputs before doing any work", async () => {
 		await expect(go(inputs({ report: "pdf" }))).rejects.toThrow(/Invalid report/);
-		await expect(go(inputs({ "visual-diff": "none" }))).rejects.toThrow(/Move "none" to the report input/);
+		await expect(go(inputs({ "visual-diff": "none" }))).rejects.toThrow(/visual-diff was removed/);
 		expect(fake.calls).toEqual([]);
 	});
 

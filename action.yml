@@ -62,10 +62,6 @@ inputs:
         description: "Where the report goes: the built files compared as size tables, line diffs and changed images. `auto` acts as `branch` when GitHub Pages already serves `report-branch` from its root, and as `summary` otherwise. `summary` writes collapsible sections to the job summary and links the run. `branch` also commits a tabbed HTML page to `report-branch` (needs contents write permission and GitHub Pages). Line diffs need git on the PATH."
         required: false
         default: "auto"
-    visual-diff:
-        description: "Set to `true` to screenshot the pages matched by `screenshots` on both branches with headless Chrome, and add the ones that look different to the report's images. For projects with visual output, such as component libraries."
-        required: false
-        default: "false"
     report-branch:
         description: Branch the HTML report is committed to when `report` is `branch`. Created as an orphan branch when missing, and kept to a single commit unless `report-path` is set.
         required: false
@@ -79,7 +75,7 @@ inputs:
         required: false
         default: ""
     screenshots:
-        description: "Globs (one per line), relative to `screenshot-root`, for HTML pages to render with headless Chrome on head and base, such as `frames/**/index.html` for a component library's story frames. Used when `visual-diff` is `true`. Pages that look different are added to the report's image compare view. A changed page is rendered; when a stylesheet, script or other non-HTML file under `screenshot-root` changed, every matching page is."
+        description: "Globs (one per line), relative to `screenshot-root`, for HTML pages to render with headless Chrome on head and base, such as `frames/**/index.html` for a component library's story frames. Setting it turns screenshots on; leave it empty for projects without visual output. Pages that look different are added to the report's image compare view. A changed page is rendered; when a stylesheet, script or other non-HTML file under `screenshot-root` changed, every matching page is."
         required: false
         default: ""
     screenshot-root:
