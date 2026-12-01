@@ -6,5 +6,7 @@
 		"json": "./eslint.config.js",
 		"md": "./eslint.config.js"
 	},
-	"release": true
+	"release": {
+		"action": { "dist": "dist", "majorTag": true }
+	}
 }
