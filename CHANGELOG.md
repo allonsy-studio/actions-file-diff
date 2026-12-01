@@ -1,5 +1,14 @@
 # @allons-y/actions-file-diff
 
+## 0.5.0
+
+### Minor Changes
+
+- Move the report location to a new `report` input, and remove `visual-diff`. (📝 [#33](https://github.com/allonsy-studio/actions-file-diff/pull/33))
+
+    - `report` (`auto`, `summary` or `branch`, default `auto`) picks where the report goes. The report is always written.
+    - Breaking: `visual-diff` is removed. Move `auto`, `summary` or `branch` to `report`, and delete `none`. A workflow that still sets `visual-diff` fails with a message that says what to do.
+
 ## 0.4.0
 
 ### Minor Changes
