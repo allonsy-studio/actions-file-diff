@@ -115,9 +115,7 @@ If `base-path` is omitted, or the directory does not exist, the action reports h
 | `rename-threshold`  | no       | `50`                      | Minimum similarity, as a percentage, for pairing a file only on base with a file only on head that has the same extension, the way git detects renames. `0` turns it off.                                                                                                                               |
 | `comment`           | no       | `"true"`                  | Whether to post or update the pull request comment.                                                                                                                                                                                                                                                     |
 | `comment-header`    | no       | `## File metrics`         | First line of the comment. Also used to derive the hidden marker that keeps the comment sticky across runs, so use distinct headers if you run the action more than once per pull request.                                                                                                              |
-| `visual-diff` | no | `auto` | Where the visual diff linked from the comment lives: `auto`, `summary`, `branch` or `none`. See [Visual diff](#visual-diff). |
-| `report-branch`     | no       | `file-diff-reports`       | Branch the HTML report is committed to when `visual-diff` is `branch`. Created as an orphan branch when missing.                                                                                                                                                                                        |
-| `report-path` | no | — | Folder on `report-branch` for the reports, such as `file-diff` on a `gh-pages` branch that also serves a site. When set, reports are added as normal commits and the rest of the branch is left alone. See [Sharing a Pages branch](#sharing-a-pages-branch). |
+| `report` | no | `auto` | Where the report linked from the comment lives: `auto`, `summary` or `branch`. See [Report](#report). |
 | `pages-url`         | no       | —                         | Base URL that serves `report-branch`. Defaults to the repository's GitHub Pages URL.                                                                                                                                                                                                                    |
 | `max-diff-size`     | no       | `262144`                  | Largest file, in bytes, that gets a line diff. Larger files are listed without one.                                                                                                                                                                                                                     |
 | `max-diff-lines`    | no       | `20000`                   | Most diff lines kept for the whole report. A diff that would go over is left out of the report, with its line counts kept. `0` leaves out every diff.                                                                                                                                                   |
@@ -128,36 +126,36 @@ If `base-path` is omitted, or the directory does not exist, the action reports h
 | ------------- | ------------------------------------------------------------------------------------------------- |
 | `has-changed` | `"true"` when any reported file was added, removed, or changed in content, after `ignore-patterns`. Always `"false"` when there is no base. |
 | `total-size`  | Head total in bytes.                                                                              |
-| `report-url`  | Link to the visual diff (published page or workflow run). Empty when `visual-diff` is `none`.     |
+| `report-url`  | Link to the report (published page or workflow run). Empty outside a runner.                      |
 
-## Visual diff
+## Report
 
-The comment includes a stats line (files added, removed and modified; lines added and removed) and a link to a visual diff. Nothing is uploaded as a workflow artifact, so it uses no artifact storage.
+The comment includes a stats line (files added, removed and modified; lines added and removed) and a link to the report: the built files compared as sizes, line diffs and images. Nothing is uploaded as a workflow artifact, so it uses no artifact storage.
 
-The visual diff opens with summary cards (total size, files changed, lines, images), then has three parts:
+The report opens with summary cards (total size, files changed, lines, images), then has three parts:
 
 1. **Overview**: base and head size per file, grouped by package, with log-scale bars. File names link to their diff.
 2. **Code**: a diff per changed text file, with a file list, unified or split layout, and word-level highlights on the lines that were edited into one another. Minified, `.gz` and `.map` siblings are skipped. Binary files, unreadable files and files over `max-diff-size` are listed without a diff, with the reason. Once the report holds `max-diff-lines` lines, further diffs are left out but keep their +/− counts. Each diff is stored once in the page and its rows are built when the file opens, so a large report stays fast; find-in-page only searches files that are open.
-3. **Visual**: changed images (`png`, `jpg`, `gif`, `svg`, `webp`, `avif`, `ico`, `bmp`), compared side by side, as an overlay with an opacity slider, with a swipe slider (drag the image or use the range control), or as a difference blend. Background (checker, light, dark) and zoom (fit, 1×, 2×, 4×) controls; <kbd>J</kbd>/<kbd>K</kbd> switch images. Only shown when an image changed.
+3. **Visual**: changed images (`png`, `jpg`, `gif`, `svg`, `webp`, `avif`, `ico`, `bmp`) compared side by side, as an overlay with an opacity slider, with a swipe slider (drag the image or use the range control), or as a difference blend. Background (checker, light, dark) and zoom (fit, 1×, 2×, 4×) controls; <kbd>J</kbd>/<kbd>K</kbd> switch images. Only shown when an image changed.
 
-The full page (cards, tabs, split view and image compare modes) needs `visual-diff: branch`. The job summary shows the same data as collapsible sections without the interactive controls.
+The full page (cards, tabs, split view and image compare modes) needs `report: branch`. The job summary shows the same data as collapsible sections without the interactive controls.
 
 The pull request comment lists only the files that changed, and says how many unchanged files it hid. The job summary and the log list every package and file. Both drop the Minified and Gzipped columns when no listed file has a minified or gzipped copy.
 
 The comment is also shortened to fit GitHub's 65,536-character limit; when rows are left out it says so and links the full report.
 
-### `visual-diff: auto` (default)
+### `report: auto` (default)
 
 - Acts as `branch` when GitHub Pages already serves `report-branch` from its root, and as `summary` otherwise. It never creates a branch, so a repository that isn't set up for Pages gets the job summary.
 - The check reads the Pages settings with the workflow token. When the token can't read them, it acts as `summary`.
 
-### `visual-diff: summary`
+### `report: summary`
 
 - Writes the three parts as collapsible sections in the [job summary](https://docs.github.com/en/actions/writing-workflows/choosing-what-your-workflow-does/workflow-commands-for-github-actions#adding-a-job-summary). The comment links to the workflow run, unless no files changed.
 - No extra permissions or setup.
 - Limits: the summary has no tabs and can't show images (only a list of changed images), and GitHub caps it at 1 MiB, so long diffs are cut off with a note. It is kept for as long as the run's logs.
 
-### `visual-diff: branch`
+### `report: branch`
 
 - Commits a self-contained HTML page with tabs to `<report-branch>/pr-<number>/index.html`, plus changed images (up to 5 MB each). The job summary is still written.
 - Each run replaces the branch with a single parentless commit, so older versions of a report don't pile up in the repository's history.
@@ -190,7 +188,7 @@ jobs:
             - uses: allonsy-studio/actions-file-diff@v0
               with:
                   base-path: ${{ github.workspace }}/base
-                  visual-diff: branch
+                  report: branch
 ```
 
 On a `closed` event the action only removes the report, so the build steps can be skipped with `if: github.event.action != 'closed'`.
@@ -294,11 +292,11 @@ yarn test      # vitest (line diffs need git on the PATH)
 yarn coverage  # vitest with per-file coverage thresholds
 yarn test:browser   # drives the report page in Chrome (CHROME_PATH, or the installed Chrome)
 yarn build     # esbuild -> dist/index.js (not committed)
-yarn preview   # render the visual diff page from a sample fixture into preview/
+yarn preview   # render the report page from a sample fixture into preview/
 yarn preview --serve   # serve it at http://localhost:4173 with live reload
 ```
 
-### Styling the visual diff page
+### Styling the report page
 
 - Styles live in `src/report-page.css`. They're bundled as text (esbuild `--loader:.css=text`), so the published page stays a single self-contained file.
 - Colors, radius and fonts are custom properties on `:root`, with dark values in a `prefers-color-scheme` block.

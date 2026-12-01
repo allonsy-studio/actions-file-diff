@@ -58,12 +58,12 @@ inputs:
         required: false
         default: "50"
 
-    visual-diff:
-        description: "Where to publish the visual diff (size chart, line diffs and changed images) linked from the comment. Line diffs need git on the PATH. `auto` acts as `branch` when GitHub Pages already serves `report-branch` from its root, and as `summary` otherwise. `summary` writes collapsible sections to the job summary and links the run. `branch` also commits a tabbed HTML page to `report-branch` (needs contents write permission and GitHub Pages). `none` turns it off."
+    report:
+        description: "Where the report goes: the built files compared as size tables, line diffs and changed images. `auto` acts as `branch` when GitHub Pages already serves `report-branch` from its root, and as `summary` otherwise. `summary` writes collapsible sections to the job summary and links the run. `branch` also commits a tabbed HTML page to `report-branch` (needs contents write permission and GitHub Pages). Line diffs need git on the PATH."
         required: false
         default: "auto"
     report-branch:
-        description: Branch the HTML report is committed to when `visual-diff` is `branch`. Created as an orphan branch when missing, and kept to a single commit unless `report-path` is set.
+        description: Branch the HTML report is committed to when `report` is `branch`. Created as an orphan branch when missing, and kept to a single commit unless `report-path` is set.
         required: false
         default: "file-diff-reports"
     report-path:
@@ -89,7 +89,7 @@ outputs:
     total-size:
         description: Integer byte total of the head, summing all reported files and using the minified size where one exists.
     report-url:
-        description: "Link to the visual diff: the published page, or the workflow run's summary. Empty when `visual-diff` is `none` or outside a runner."
+        description: "Link to the report: the published page, or the workflow run's summary. Empty outside a runner."
 
 runs:
     using: node24
