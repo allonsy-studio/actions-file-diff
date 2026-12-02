@@ -30,8 +30,16 @@ export function reportDir({ pullNumber, sha = "" }) {
 }
 
 /**
+ * Pages URL from the API, on https. GitHub serves every Pages site over https,
+ * but reports `http://` for a custom domain without "Enforce HTTPS".
+ * @param {string} url
+ * @returns {string}
+ */
+const pagesHttps = (url) => String(url).replace(/^http:\/\//i, "https://");
+
+/**
  * Public URL of a report directory. Uses the repository's Pages URL when the
- * API returns one, else the default `https://<owner>.github.io/<repo>/`.
+ * API returns one (on https), else the default `https://<owner>.github.io/<repo>/`.
  * @param {object} options
  * @param {object} options.octokit
  * @param {string} options.owner
@@ -44,7 +52,7 @@ export async function reportUrl({ octokit, owner, repo, dir, pagesUrl }) {
 	let base = pagesUrl;
 	if (!base) {
 		try {
-			base = (await octokit.rest.repos.getPages({ owner, repo })).data.html_url;
+			base = pagesHttps((await octokit.rest.repos.getPages({ owner, repo })).data.html_url);
 		} catch {
 			base = repo.toLowerCase() === `${owner}.github.io`.toLowerCase() ? `https://${owner}.github.io/` : `https://${owner}.github.io/${repo}/`;
 		}
@@ -66,7 +74,7 @@ export async function pagesServing({ octokit, owner, repo, branch }) {
 	try {
 		const { data } = await octokit.rest.repos.getPages({ owner, repo });
 		const served = data.build_type !== "workflow" && data.source?.branch === branch && (data.source?.path ?? "/") === "/";
-		return served ? data.html_url : undefined;
+		return served ? pagesHttps(data.html_url) : undefined;
 	} catch {
 		return undefined;
 	}
