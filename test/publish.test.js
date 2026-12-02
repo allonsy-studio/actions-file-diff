@@ -34,6 +34,11 @@ describe("reportUrl", () => {
 		await expect(reportUrl({ octokit, owner: "o", repo: "r", dir: "pr-1" })).resolves.toBe("https://custom.dev/pr-1/");
 	});
 
+	it("links the Pages API URL over https when it reports http", async () => {
+		const octokit = octokitWith(async () => ({ data: { html_url: "http://projects.example/r/" } }));
+		await expect(reportUrl({ octokit, owner: "o", repo: "r", dir: "pr-1" })).resolves.toBe("https://projects.example/r/pr-1/");
+	});
+
 	it("falls back to the default Pages URL", async () => {
 		await expect(reportUrl({ octokit: octokitWith(notFound), owner: "o", repo: "r", dir: "pr-1" })).resolves.toBe("https://o.github.io/r/pr-1/");
 		await expect(reportUrl({ octokit: octokitWith(notFound), owner: "o", repo: "o.github.io", dir: "pr-1" })).resolves.toBe("https://o.github.io/pr-1/");
@@ -46,6 +51,7 @@ describe("pagesServing", () => {
 
 	it("returns the Pages URL only when Pages serves the branch from its root", async () => {
 		await expect(served({ html_url: "https://o.github.io/r/", build_type: "legacy", source: { branch: "gh-pages", path: "/" } })).resolves.toBe("https://o.github.io/r/");
+		await expect(served({ html_url: "http://projects.example/r/", build_type: "legacy", source: { branch: "gh-pages", path: "/" } })).resolves.toBe("https://projects.example/r/");
 		await expect(served({ html_url: "u", build_type: "legacy", source: { branch: "main", path: "/" } })).resolves.toBeUndefined();
 		await expect(served({ html_url: "u", build_type: "legacy", source: { branch: "gh-pages", path: "/docs" } })).resolves.toBeUndefined();
 		await expect(served({ html_url: "u", build_type: "workflow", source: { branch: "gh-pages", path: "/" } })).resolves.toBeUndefined();
