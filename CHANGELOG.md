@@ -1,5 +1,11 @@
 # @allons-y/actions-file-diff
 
+## 0.5.1
+
+### Patch Changes
+
+- Link the report over https when the Pages API reports an `http://` URL, as it does for a custom domain without "Enforce HTTPS". An explicit `pages-url` is used as given. (📝 [#37](https://github.com/allonsy-studio/actions-file-diff/pull/37))
+
 ## 0.5.0
 
 ### Minor Changes
