@@ -22,8 +22,8 @@
   <a href="https://www.npmjs.com/package/@allons-y/actions-file-diff">
     <img src="https://img.shields.io/npm/dw/@allons-y/actions-file-diff.svg" alt="NPM downloads" height="20" />
   </a>
-  <a href="https://github.com/allonsy-studio/actions-file-diff/actions/workflows/ci.yml">
-    <img src="https://github.com/allonsy-studio/actions-file-diff/actions/workflows/ci.yml/badge.svg?branch=main" alt="CI" height="20" />
+  <a href="https://github.com/allonsy-studio/actions-file-diff/actions/workflows/testing.yml">
+    <img src="https://github.com/allonsy-studio/actions-file-diff/actions/workflows/testing.yml/badge.svg?branch=main" alt="Tests" height="20" />
   </a>
   <a href="https://github.com/allonsy-studio/actions-file-diff/blob/main/LICENSE">
     <img src="https://img.shields.io/github/license/allonsy-studio/actions-file-diff.svg" alt="License" height="20" />
